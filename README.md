@@ -16,9 +16,10 @@ fully offline, sends nothing anywhere, and ships no API keys.
 
 ## Status
 
-🚧 **Phase 4 of 6 complete** — notes persist with tags and search, and the on-device
-assistant summarizes, extracts action items, and answers questions about a note with the
-answer streaming in and a Stop button that genuinely cancels it.
+🚧 **Phase 5 of 6 complete** — the app is feature-complete: notes with tags and search, an
+on-device assistant that summarizes, extracts action items and answers questions with
+streamed output, a library-wide task list, tag management, and settings. Documentation and
+CI close it out in Phase 6.
 
 | Phase | Scope | State |
 |---|---|---|
@@ -26,7 +27,7 @@ answer streaming in and a Stop button that genuinely cancels it.
 | 2 | Notes CRUD + editor (SwiftData, search, tags) | ✅ Done |
 | 3 | On-device AI — summarize + extract tasks | ✅ Done |
 | 4 | Streaming ask-your-notes | ✅ Done |
-| 5 | Tasks, tags, search polish, settings | ⏳ Planned |
+| 5 | Tasks, tags, search polish, settings | ✅ Done |
 | 6 | Documentation & CI | ⏳ Planned |
 
 ---
@@ -38,9 +39,9 @@ answer streaming in and a Stop button that genuinely cancels it.
 - **Extract tasks** — action items pulled out of a note, checkable and re-runnable
 - **Ask your notes** — a chat-style sheet whose answer streams in, grounded in the note's
   own sentences, with a Stop button that genuinely cancels the work
-- **Tasks** — every generated task across all notes, grouped by source note *(Phase 5)*
-- **Settings** — appearance, streaming speed, summary length, clear AI history *(appearance
-  now; the rest of the UI in Phase 5)*
+- **Tasks** — every generated task across all notes, grouped by source note, with per-note progress
+- **Tags** — rename, recolour and remove tags, with usage counts
+- **Settings** — appearance, summary length, typing speed, clear AI history
 - **Offline first** — no network code anywhere in the app
 
 ## Tech stack
@@ -128,7 +129,7 @@ NoteMind/
 │   └── UseCase/            Notes, tags, search, summarize, extract, tasks, ask
 ├── Data/                   SwiftData repositories + mappers
 ├── Feature/
-│   ├── NotesList/  NoteEditor/  NoteDetail/
+│   ├── NotesList/  NoteEditor/  NoteDetail/  Tags/
 │   ├── AskNote/            Streaming Q&A sheet
 │   ├── Tasks/
 │   └── Settings/
@@ -213,9 +214,9 @@ persistence tests.
 xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-Phase 4 brings the suite to 165 tests: the summarizer, task extractor, QA engine and
+Phase 5 brings the suite to 195 tests: the summarizer, task extractor, QA engine and
 streamer as pure functions; both repositories against an in-memory container — including
-streaming, cancellation and partial-answer persistence; and every view model. See
+streaming, cancellation and partial-answer persistence; and all six view models. See
 `docs/TESTING.md` *(Phase 6)* for the full strategy.
 
 ## Documentation
@@ -227,6 +228,7 @@ streaming, cancellation and partial-answer persistence; and every view model. Se
 | `docs/AI_ENGINE.md` | How the on-device assistant works; swapping in a real LLM |
 | `docs/PHASE_3_SUMMARY.md` | The AI engine, streaming, and cascade-deleted AI output |
 | `docs/PHASE_4_SUMMARY.md` | Grounded retrieval, real cancellation, chat persistence |
+| `docs/PHASE_5_SUMMARY.md` | Joining async streams, tag management, settings |
 | `docs/ARCHITECTURE.md` | Layer-by-layer architecture *(Phase 6)* |
 | `docs/TESTING.md` | Testing strategy *(Phase 6)* |
 | `docs/LEARNING_NOTES.md` | Every iOS/Swift concept used *(Phase 6)* |

@@ -51,11 +51,12 @@ private struct NotesTab: View {
 }
 
 private struct TasksTab: View {
+    @Environment(AppEnvironment.self) private var environment
     @State private var router = Router()
 
     var body: some View {
         NavigationStack(path: $router.path) {
-            TasksView()
+            TasksView(viewModel: TasksViewModel(environment: environment))
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route)
                 }
@@ -93,6 +94,8 @@ private struct RouteDestination: View {
             NoteDetailView(viewModel: NoteDetailViewModel(environment: environment, noteID: noteID))
         case .noteEditor(let noteID):
             NoteEditorView(viewModel: NoteEditorViewModel(environment: environment, noteID: noteID))
+        case .tagManager:
+            TagManagerView(viewModel: TagManagerViewModel(environment: environment))
         }
     }
 }

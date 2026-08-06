@@ -150,6 +150,32 @@ final class SwiftDataNoteRepository: NoteRepository {
         return TagMapper.toDomain(entity)
     }
 
+    func updateTag(id: UUID, name: String, colorHex: String) throws {
+        let cleanedName = name.trimmed
+        guard !cleanedName.isEmpty else { throw AppError.persistence("A tag needs a name.") }
+        guard let entity = try tagEntity(id: id) else { throw AppError.notFound }
+
+        // Renaming onto another tag's name would create the duplicate `addTag` exists to
+        // prevent, so it's rejected rather than silently merged.
+        if let clash = try tagEntity(named: cleanedName), clash.id != id {
+            throw AppError.persistence("There's already a tag called \"\(clash.name)\".")
+        }
+
+        entity.name = cleanedName
+        entity.colorHex = colorHex
+        try save()
+        broadcaster.storeDidChange()
+    }
+
+    func deleteTag(id: UUID) throws {
+        guard let entity = try tagEntity(id: id) else { throw AppError.notFound }
+        // The relationship nullifies rather than cascades, so notes keep their content and
+        // simply lose the label.
+        context.delete(entity)
+        try save()
+        broadcaster.storeDidChange()
+    }
+
     // MARK: - Fetching
 
     private func fetchNotes() throws -> [Note] {
@@ -177,6 +203,12 @@ final class SwiftDataNoteRepository: NoteRepository {
         let wanted = Set(ids)
         let descriptor = FetchDescriptor<TagEntity>(predicate: #Predicate { wanted.contains($0.id) })
         return try fetch(descriptor)
+    }
+
+    private func tagEntity(id: UUID) throws -> TagEntity? {
+        var descriptor = FetchDescriptor<TagEntity>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return try fetch(descriptor).first
     }
 
     private func tagEntity(named name: String) throws -> TagEntity? {

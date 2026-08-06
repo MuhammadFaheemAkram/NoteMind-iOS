@@ -80,6 +80,19 @@ struct SearchNotesUseCaseTests {
         #expect(search(notes: notes, query: "sprint", tagID: ideas.id).isEmpty)
     }
 
+    @Test("Search matches a tag's name, not just the text")
+    func matchesTagName() {
+        let results = search(notes: notes, query: "ideas", tagID: nil)
+
+        // Neither note's title or body contains "ideas" — only the tag does.
+        #expect(results.map(\.title) == ["Reading list", "Café notes"])
+    }
+
+    @Test("A tag-name match is case-insensitive like the rest of search")
+    func tagNameMatchIgnoresCase() {
+        #expect(search(notes: notes, query: "WORK", tagID: nil).count == 2)
+    }
+
     @Test("Search preserves the order it was given")
     func preservesOrder() {
         let results = search(notes: notes, query: "e", tagID: nil)

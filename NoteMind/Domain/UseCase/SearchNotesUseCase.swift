@@ -31,9 +31,13 @@ struct SearchNotesUseCase: Sendable {
 
         // `localizedStandardContains` is the case- and diacritic-insensitive
         // comparison Finder uses, which is what a user expects from search.
+        //
+        // Tag names are searched as well as the text: typing "work" should find work notes
+        // whether the word is in the body or only on the label.
         return results.filter { note in
             note.title.localizedStandardContains(trimmedQuery)
                 || note.body.localizedStandardContains(trimmedQuery)
+                || note.tags.contains { $0.name.localizedStandardContains(trimmedQuery) }
         }
     }
 }

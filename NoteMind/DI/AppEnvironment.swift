@@ -40,6 +40,8 @@ final class AppEnvironment {
     let searchNotes: SearchNotesUseCase
     let observeTags: ObserveTagsUseCase
     let addTag: AddTagUseCase
+    let updateTag: UpdateTagUseCase
+    let deleteTag: DeleteTagUseCase
 
     // MARK: AI use cases
 
@@ -93,6 +95,8 @@ final class AppEnvironment {
         self.searchNotes = SearchNotesUseCase()
         self.observeTags = ObserveTagsUseCase(repository: noteRepository)
         self.addTag = AddTagUseCase(repository: noteRepository)
+        self.updateTag = UpdateTagUseCase(repository: noteRepository)
+        self.deleteTag = DeleteTagUseCase(repository: noteRepository)
 
         self.summarizeNote = SummarizeNoteUseCase(repository: aiRepository, settings: settingsStore)
         self.extractTasks = ExtractTasksUseCase(repository: aiRepository)

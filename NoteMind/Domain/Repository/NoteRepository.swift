@@ -38,4 +38,11 @@ protocol NoteRepository {
     /// so the same tag is never created twice.
     @discardableResult
     func addTag(name: String, colorHex: String) throws -> Tag
+
+    /// Renames and/or recolours a tag. Throws if another tag already owns the name.
+    func updateTag(id: UUID, name: String, colorHex: String) throws
+
+    /// Removes the tag from the library and detaches it from every note. The notes
+    /// themselves are untouched.
+    func deleteTag(id: UUID) throws
 }

@@ -48,4 +48,55 @@ struct SettingsStoreTests {
 
         #expect(store.appearance == .system)
     }
+
+    // MARK: - Assistant preferences
+
+    @Test("Assistant preferences start on their defaults")
+    func assistantDefaults() {
+        let store = SettingsStore(defaults: makeDefaults())
+
+        #expect(store.summaryLength == .standard)
+        #expect(store.streamingSpeed == .natural)
+    }
+
+    @Test("Summary length and typing speed both survive a new store")
+    func assistantPreferencesPersist() {
+        let defaults = makeDefaults()
+
+        let store = SettingsStore(defaults: defaults)
+        store.summaryLength = .detailed
+        store.streamingSpeed = .instant
+
+        let reloaded = SettingsStore(defaults: defaults)
+        #expect(reloaded.summaryLength == .detailed)
+        #expect(reloaded.streamingSpeed == .instant)
+    }
+
+    @Test("Unrecognised assistant values fall back rather than crashing")
+    func unknownAssistantValuesFallBack() {
+        let defaults = makeDefaults()
+        defaults.set("epic", forKey: "settings.summaryLength")
+        defaults.set("warp", forKey: "settings.streamingSpeed")
+
+        let store = SettingsStore(defaults: defaults)
+
+        #expect(store.summaryLength == .standard)
+        #expect(store.streamingSpeed == .natural)
+    }
+
+    @Test("Each summary length maps to a distinct, increasing point budget")
+    func summaryLengthBudgets() {
+        let budgets = SummaryLength.allCases.map(\.maxPoints)
+
+        #expect(budgets == budgets.sorted())
+        #expect(Set(budgets).count == budgets.count)
+        #expect(budgets.allSatisfy { $0 > 0 })
+    }
+
+    @Test("Typing speeds get slower in order, with instant at zero")
+    func streamingSpeedDelays() {
+        #expect(StreamingSpeed.instant.chunkDelay == .zero)
+        #expect(StreamingSpeed.fast.chunkDelay < StreamingSpeed.natural.chunkDelay)
+        #expect(StreamingSpeed.natural.chunkDelay < StreamingSpeed.slow.chunkDelay)
+    }
 }

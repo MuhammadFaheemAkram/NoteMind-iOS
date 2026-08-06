@@ -7,28 +7,18 @@
 
 import SwiftUI
 
-/// Appearance is wired up in Phase 1 because the theme is part of the foundation.
-/// Streaming speed, summary length and "clear AI history" join it in Phase 5.
 struct SettingsView: View {
     @Environment(AppEnvironment.self) private var environment
+    @Environment(Router.self) private var router
+
+    @State private var isConfirmingClear = false
+    @State private var errorMessage: String?
+    @State private var didClear = false
 
     var body: some View {
         @Bindable var settings = environment.settingsStore
 
         Form {
-            Section("Appearance") {
-                Picker(selection: $settings.appearance) {
-                    ForEach(AppAppearance.allCases) { appearance in
-                        Label(appearance.title, systemImage: appearance.symbolName)
-                            .tag(appearance)
-                    }
-                } label: {
-                    Text("Theme")
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
-
             if environment.isUsingEphemeralStore {
                 Section {
                     Label {
@@ -46,11 +36,64 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Assistant") {
+            Section("Appearance") {
+                Picker(selection: $settings.appearance) {
+                    ForEach(AppAppearance.allCases) { appearance in
+                        Label(appearance.title, systemImage: appearance.symbolName)
+                            .tag(appearance)
+                    }
+                } label: {
+                    Text("Theme")
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+
+            Section {
+                NavigationLink(value: Route.tagManager) {
+                    Label("Tags", systemImage: "tag")
+                }
+            } header: {
+                Text("Library")
+            } footer: {
+                Text("Rename, recolour or remove the tags you've created.")
+            }
+
+            Section {
+                Picker("Summary length", selection: $settings.summaryLength) {
+                    ForEach(SummaryLength.allCases) { length in
+                        Text("\(length.title) · up to \(length.maxPoints)").tag(length)
+                    }
+                }
+
+                Picker("Typing speed", selection: $settings.streamingSpeed) {
+                    ForEach(StreamingSpeed.allCases) { speed in
+                        Text(speed.title).tag(speed)
+                    }
+                }
+            } header: {
+                Text("Assistant")
+            } footer: {
+                Text("Summary length caps how many key points Summarize returns. Typing speed only affects how fast an answer appears — the engine already has it, so this is presentation, not progress.")
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    isConfirmingClear = true
+                } label: {
+                    Label("Clear AI history", systemImage: "trash")
+                }
+            } footer: {
+                Text("Removes every summary, extracted task and conversation. Your notes are untouched.")
+            }
+
+            Section {
                 LabeledContent("Engine", value: "On-device")
-                Text("NoteMind's assistant runs entirely on this device using rule-based text analysis and Apple's Natural Language framework. Nothing is uploaded and no API keys ship with the app.")
+                Text("NoteMind's assistant runs entirely on this device using rule-based text analysis and Apple's Natural Language framework. It's not a language model: it selects sentences your notes already contain rather than writing new ones. Nothing is uploaded and no API keys ship with the app.")
                     .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Palette.secondaryText)
+            } header: {
+                Text("About the assistant")
             }
 
             Section("About") {
@@ -59,6 +102,39 @@ struct SettingsView: View {
             }
         }
         .navigationTitle(AppTab.settings.title)
+        .confirmationDialog(
+            "Clear AI history?",
+            isPresented: $isConfirmingClear,
+            titleVisibility: .visible
+        ) {
+            Button("Clear", role: .destructive) { clearAIHistory() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Summaries, extracted tasks and conversations are all removed. This can't be undone.")
+        }
+        .alert(
+            "Couldn't clear",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "")
+        }
+        .alert("AI history cleared", isPresented: $didClear) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func clearAIHistory() {
+        do {
+            try environment.clearAIHistory()
+            didClear = true
+        } catch {
+            errorMessage = (error as? AppError)?.errorDescription ?? error.localizedDescription
+        }
     }
 }
 
@@ -73,8 +149,10 @@ private extension Bundle {
 }
 
 #Preview {
-    NavigationStack {
+    let environment = AppEnvironment.preview()
+    return NavigationStack {
         SettingsView()
     }
-    .environment(AppEnvironment.preview())
+    .environment(environment)
+    .environment(Router())
 }

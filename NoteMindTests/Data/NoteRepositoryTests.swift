@@ -193,6 +193,76 @@ struct NoteRepositoryTests {
         #expect(tags?.map(\.name) == ["Admin", "ideas", "Work"])
     }
 
+    @Test("A tag can be renamed and recoloured")
+    func updateTag() throws {
+        let repository = try TestFactory.makeRepository()
+        let work = try repository.addTag(name: "Work", colorHex: "#5B6CF0")
+        let note = try repository.createNote(title: "Note", body: "", tagIDs: [work.id])
+
+        try repository.updateTag(id: work.id, name: "Job", colorHex: "#E4A11B")
+
+        let loaded = try repository.note(id: note.id)
+        #expect(loaded?.tags == [Tag(id: work.id, name: "Job", colorHex: "#E4A11B")])
+    }
+
+    @Test("Renaming a tag onto another tag's name throws")
+    func updateTagToDuplicateNameThrows() throws {
+        let repository = try TestFactory.makeRepository()
+        let work = try repository.addTag(name: "Work", colorHex: "#5B6CF0")
+        try repository.addTag(name: "Ideas", colorHex: "#2FB673")
+
+        #expect(throws: AppError.self) {
+            try repository.updateTag(id: work.id, name: "ideas", colorHex: "#5B6CF0")
+        }
+    }
+
+    @Test("Recolouring a tag while keeping its own name is allowed")
+    func updateTagKeepingOwnName() async throws {
+        let repository = try TestFactory.makeRepository()
+        let work = try repository.addTag(name: "Work", colorHex: "#5B6CF0")
+
+        try repository.updateTag(id: work.id, name: "Work", colorHex: "#E4A11B")
+
+        let probe = StreamProbe(repository.observeTags())
+        defer { probe.stop() }
+        let tags = await probe.waitFor(count: 1)
+        #expect(tags?.first?.colorHex == "#E4A11B")
+    }
+
+    @Test("Updating a blank name or an unknown tag throws")
+    func updateTagValidation() throws {
+        let repository = try TestFactory.makeRepository()
+        let work = try repository.addTag(name: "Work", colorHex: "#5B6CF0")
+
+        #expect(throws: AppError.self) {
+            try repository.updateTag(id: work.id, name: "  ", colorHex: "#5B6CF0")
+        }
+        #expect(throws: AppError.notFound) {
+            try repository.updateTag(id: UUID(), name: "Anything", colorHex: "#5B6CF0")
+        }
+    }
+
+    @Test("Deleting a tag detaches it from notes without deleting them")
+    func deleteTagKeepsNotes() throws {
+        let repository = try TestFactory.makeRepository()
+        let work = try repository.addTag(name: "Work", colorHex: "#5B6CF0")
+        let ideas = try repository.addTag(name: "Ideas", colorHex: "#2FB673")
+        let note = try repository.createNote(title: "Note", body: "Body", tagIDs: [work.id, ideas.id])
+
+        try repository.deleteTag(id: work.id)
+
+        let loaded = try repository.note(id: note.id)
+        #expect(loaded?.title == "Note")
+        #expect(loaded?.tags == [ideas])
+    }
+
+    @Test("Deleting an unknown tag throws notFound")
+    func deleteUnknownTagThrows() throws {
+        let repository = try TestFactory.makeRepository()
+
+        #expect(throws: AppError.notFound) { try repository.deleteTag(id: UUID()) }
+    }
+
     // MARK: - Observation
 
     @Test("The notes stream emits the current contents immediately")

@@ -28,7 +28,12 @@ struct NotesListView: View {
                 emptyState
 
             case .loaded(let notes):
-                list(notes)
+                VStack(spacing: 0) {
+                    if viewModel.isFiltering {
+                        resultCount(notes.count)
+                    }
+                    list(notes)
+                }
 
             case .error(let message):
                 ErrorView(message: message, suggestion: "Try again in a moment.")
@@ -80,6 +85,19 @@ struct NotesListView: View {
         .padding(.horizontal, Theme.Spacing.lg)
         .padding(.bottom, Theme.Spacing.md)
         .background(Theme.Palette.background)
+    }
+
+    private func resultCount(_ count: Int) -> some View {
+        HStack {
+            Text(count == 1 ? "1 note" : "\(count) notes")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.secondaryText)
+            Spacer()
+            Button("Clear") { viewModel.clearFilters() }
+                .font(Theme.Typography.caption)
+        }
+        .padding(.horizontal, Theme.Spacing.lg)
+        .padding(.bottom, Theme.Spacing.sm)
     }
 
     // MARK: - States

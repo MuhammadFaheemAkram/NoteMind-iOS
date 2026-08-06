@@ -37,3 +37,29 @@ struct AddTagUseCase {
         return try repository.addTag(name: name, colorHex: colorHex)
     }
 }
+
+@MainActor
+struct UpdateTagUseCase {
+    private let repository: any NoteRepository
+
+    init(repository: any NoteRepository) {
+        self.repository = repository
+    }
+
+    func callAsFunction(id: UUID, name: String, colorHex: String) throws {
+        try repository.updateTag(id: id, name: name, colorHex: colorHex)
+    }
+}
+
+@MainActor
+struct DeleteTagUseCase {
+    private let repository: any NoteRepository
+
+    init(repository: any NoteRepository) {
+        self.repository = repository
+    }
+
+    func callAsFunction(id: UUID) throws {
+        try repository.deleteTag(id: id)
+    }
+}
