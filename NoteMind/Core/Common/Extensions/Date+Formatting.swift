@@ -8,10 +8,13 @@
 import Foundation
 
 extension Date {
-    /// "2 hours ago" — used on note cards to show how recently a note changed.
+    /// "2h ago", or "now" for something that just changed — used on note cards to show
+    /// how recently a note was edited. `dateTimeStyle = .named` is what turns the
+    /// just-saved case into "now" instead of the literal "in 0s".
     func relativeDescription(reference: Date = Date()) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
+        formatter.dateTimeStyle = .named
         return formatter.localizedString(for: self, relativeTo: reference)
     }
 

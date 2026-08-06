@@ -29,6 +29,23 @@ struct SettingsView: View {
                 .labelsHidden()
             }
 
+            if environment.isUsingEphemeralStore {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                            Text("Notes aren't being saved")
+                                .font(Theme.Typography.sectionTitle)
+                            Text("The database couldn't be opened, so NoteMind is running on temporary storage. Anything you write will be lost when the app closes.")
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(Theme.Palette.secondaryText)
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Theme.Palette.destructive)
+                    }
+                }
+            }
+
             Section("Assistant") {
                 LabeledContent("Engine", value: "On-device")
                 Text("NoteMind's assistant runs entirely on this device using rule-based text analysis and Apple's Natural Language framework. Nothing is uploaded and no API keys ship with the app.")

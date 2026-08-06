@@ -16,14 +16,13 @@ fully offline, sends nothing anywhere, and ships no API keys.
 
 ## Status
 
-🚧 **Phase 1 of 6 complete** — foundation: project configuration, design system, dependency
-injection, type-safe navigation and the three-tab shell. Notes, the AI engine and the
-streaming Q&A land in the phases below.
+🚧 **Phase 2 of 6 complete** — notes now persist in SwiftData with tags, search and a full
+editor. The AI engine and the streaming Q&A land in the phases below.
 
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Foundation — config, design system, DI, routing, tab shell | ✅ Done |
-| 2 | Notes CRUD + editor (SwiftData, search, tags) | ⏳ Planned |
+| 2 | Notes CRUD + editor (SwiftData, search, tags) | ✅ Done |
 | 3 | On-device AI — summarize + extract tasks | ⏳ Planned |
 | 4 | Streaming ask-your-notes | ⏳ Planned |
 | 5 | Tasks, tags, search polish, settings | ⏳ Planned |
@@ -33,7 +32,7 @@ streaming Q&A land in the phases below.
 
 ## Features
 
-- **Notes** — create, edit, delete and tag notes; search and filter by tag *(Phase 2)*
+- **Notes** — create, edit, delete and tag notes; search and filter by tag
 - **Summarize** — extractive key points from any note, generated on-device *(Phase 3)*
 - **Extract tasks** — action items pulled out of a note and collected in one place *(Phase 3)*
 - **Ask your notes** — a chat-style sheet whose answer streams in, with a Stop button that
@@ -52,7 +51,7 @@ streaming Q&A land in the phases below.
 | UI | SwiftUI only |
 | State | Observation (`@Observable`, `@State`, `@Environment`) |
 | Concurrency | `async/await`, `Task`, `AsyncStream`, `@MainActor`, `Sendable` |
-| Persistence | SwiftData *(Phase 2)* |
+| Persistence | SwiftData (`@Model`, `ModelContainer`) |
 | Preferences | `UserDefaults` behind `SettingsStore` |
 | AI | Apple **NaturalLanguage**, behind an `AIService` protocol *(Phase 3)* |
 | DI | Protocol-based constructor injection, single composition root |
@@ -119,14 +118,14 @@ NoteMind/
 │   ├── Common/             AppError, AppClock, String/Date extensions
 │   ├── DesignSystem/       Theme tokens + reusable components
 │   ├── AI/                 AIService, FakeAIService, Summarizer, …   (Phase 3)
-│   ├── Persistence/        ModelContainer, @Model types, stores      (Phase 2)
+│   ├── Persistence/        PersistenceController, NoteEntity, TagEntity
 │   ├── Storage/            SettingsStore
 │   └── Navigation/         Route, SheetRoute, AppTab, Router
 ├── Domain/
-│   ├── Model/              Note, Tag, NoteSummary, GeneratedTask, …  (Phase 2+)
-│   ├── Repository/         Repository protocols                      (Phase 2+)
-│   └── UseCase/                                                      (Phase 2+)
-├── Data/                   Repository implementations + mappers      (Phase 2+)
+│   ├── Model/              Note, Tag, AppAppearance
+│   ├── Repository/         NoteRepository protocol
+│   └── UseCase/            Observe/Get/Create/Update/Delete/Search, tags
+├── Data/                   SwiftDataNoteRepository + mappers
 ├── Feature/
 │   ├── NotesList/  NoteEditor/  NoteDetail/
 │   ├── AskNote/            Streaming Q&A sheet                       (Phase 4)
@@ -141,8 +140,8 @@ docs/                       Architecture, testing and learning docs
 ## Design system
 
 All spacing, radii, colours, typography and animation live in `Theme`. Components so far:
-`NMButton`, `TagChip`, `SearchField`, `LoadingView`, `ErrorView`, `EmptyStateView`.
-Later phases add `NoteCard`, `AIActionBar`, `SummaryPanel`, `StreamingBubble` and `TaskRow`.
+`NMButton`, `TagChip`, `SearchField`, `NoteCard`, `LoadingView`, `ErrorView`, `EmptyStateView`.
+Later phases add `AIActionBar`, `SummaryPanel`, `StreamingBubble` and `TaskRow`.
 Colours are built from system colours, so light mode, dark mode and increased contrast work
 without a second palette; every font is a relative system style, so Dynamic Type scales the
 whole UI.
@@ -173,9 +172,11 @@ text, with an artificial inter-chunk delay so the streaming UI behaves like a re
 
 ## Local persistence
 
-SwiftData (`@Model`) stores notes, tags, generated tasks and per-note chat turns. Views never
-touch the store directly — repositories map `@Model` objects to plain `Sendable` domain
-structs, so persistence stays replaceable.
+SwiftData (`@Model`) stores notes and tags today; generated tasks and per-note chat turns join
+the schema in Phases 3 and 4. Views never touch the store directly and never use `@Query` —
+`SwiftDataNoteRepository` maps `@Model` objects to plain `Sendable` domain structs and
+publishes changes as an `AsyncStream`, so the UI stays reactive while persistence stays
+replaceable.
 
 **SwiftData → Core Data note.** SwiftData is a Swift-native layer over the same Core Data
 stack, so the mapping is direct: a `@Model` class is an `NSManagedObject` subclass plus its
@@ -195,14 +196,16 @@ persistence tests.
 xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-Phase 1 covers the router, the settings store and the text utilities (13 tests). See
-`docs/TESTING.md` *(Phase 6)* for the full strategy.
+Phase 2 brings the suite to 69 tests: repository CRUD, ordering, tag reuse and stream
+broadcasting against an in-memory container; the pure search use case; and all three note
+view models. See `docs/TESTING.md` *(Phase 6)* for the full strategy.
 
 ## Documentation
 
 | Doc | Contents |
 |---|---|
 | `docs/PHASE_1_SUMMARY.md` | Foundation — what was built and the concepts behind it |
+| `docs/PHASE_2_SUMMARY.md` | Notes CRUD, SwiftData, the repository and reactive streams |
 | `docs/AI_ENGINE.md` | How the on-device assistant works; swapping in a real LLM *(Phase 3–4)* |
 | `docs/ARCHITECTURE.md` | Layer-by-layer architecture *(Phase 6)* |
 | `docs/TESTING.md` | Testing strategy *(Phase 6)* |

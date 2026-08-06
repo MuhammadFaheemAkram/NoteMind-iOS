@@ -7,19 +7,33 @@
 
 import SwiftUI
 
-/// Phase 1 placeholder for the notes list. Phase 2 replaces the body with the real
-/// list, search and tag filter backed by `NotesListViewModel` + SwiftData.
+/// The Notes tab root: search, tag filter, the note list, and swipe-to-delete.
 struct NotesListView: View {
     @Environment(Router.self) private var router
+    @State private var viewModel: NotesListViewModel
+
+    init(viewModel: NotesListViewModel) {
+        _viewModel = State(wrappedValue: viewModel)
+    }
 
     var body: some View {
-        EmptyStateView(
-            title: "No notes yet",
-            message: "Notes, search and tags arrive in Phase 2. NoteMind will then summarize, extract tasks from, and answer questions about whatever you write here.",
-            systemImage: "note.text",
-            actionTitle: "New note",
-            action: { router.push(.noteEditor(noteID: nil)) }
-        )
+        VStack(spacing: 0) {
+            header
+
+            switch viewModel.state {
+            case .loading:
+                LoadingView(message: "Loading notes…")
+
+            case .empty:
+                emptyState
+
+            case .loaded(let notes):
+                list(notes)
+
+            case .error(let message):
+                ErrorView(message: message, suggestion: "Try again in a moment.")
+            }
+        }
         .background(Theme.Palette.background)
         .navigationTitle(AppTab.notes.title)
         .toolbar {
@@ -32,13 +46,103 @@ struct NotesListView: View {
                 .accessibilityLabel("New note")
             }
         }
+        .task { await viewModel.start() }
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        VStack(spacing: Theme.Spacing.md) {
+            SearchField(text: $viewModel.query, placeholder: "Search notes")
+
+            if !viewModel.tags.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: Theme.Spacing.sm) {
+                        ForEach(viewModel.tags) { tag in
+                            Button {
+                                viewModel.selectTag(tag.id)
+                            } label: {
+                                TagChip(
+                                    name: tag.name,
+                                    colorHex: tag.colorHex,
+                                    isSelected: viewModel.selectedTagID == tag.id
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, Theme.Spacing.lg)
+                }
+                .scrollIndicators(.hidden)
+                .padding(.horizontal, -Theme.Spacing.lg)
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.lg)
+        .padding(.bottom, Theme.Spacing.md)
+        .background(Theme.Palette.background)
+    }
+
+    // MARK: - States
+
+    private var emptyState: some View {
+        Group {
+            if viewModel.isFiltering {
+                EmptyStateView(
+                    title: "No matches",
+                    message: "No note matches those filters.",
+                    systemImage: "magnifyingglass",
+                    actionTitle: "Clear filters",
+                    action: { viewModel.clearFilters() }
+                )
+            } else {
+                EmptyStateView(
+                    title: "No notes yet",
+                    message: "Tap + to write your first note.",
+                    systemImage: "note.text",
+                    actionTitle: "New note",
+                    action: { router.push(.noteEditor(noteID: nil)) }
+                )
+            }
+        }
+    }
+
+    private func list(_ notes: [Note]) -> some View {
+        List {
+            ForEach(notes) { note in
+                Button {
+                    router.push(.noteDetail(noteID: note.id))
+                } label: {
+                    NoteCard(note: note)
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets(
+                    top: Theme.Spacing.xs,
+                    leading: Theme.Spacing.lg,
+                    bottom: Theme.Spacing.xs,
+                    trailing: Theme.Spacing.lg
+                ))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .swipeActions(edge: .trailing) {
+                    Button(role: .destructive) {
+                        viewModel.delete(noteID: note.id)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .animation(Theme.Motion.standard, value: notes)
     }
 }
 
 #Preview {
-    NavigationStack {
-        NotesListView()
+    let environment = AppEnvironment.preview()
+    return NavigationStack {
+        NotesListView(viewModel: NotesListViewModel(environment: environment))
     }
-    .environment(AppEnvironment.preview())
+    .environment(environment)
     .environment(Router())
 }

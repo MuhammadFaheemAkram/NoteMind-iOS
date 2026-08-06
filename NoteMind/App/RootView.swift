@@ -36,11 +36,12 @@ struct RootView: View {
 /// Each tab owns a `Router`; giving every stack its own instance is what keeps
 /// tab history independent.
 private struct NotesTab: View {
+    @Environment(AppEnvironment.self) private var environment
     @State private var router = Router()
 
     var body: some View {
         NavigationStack(path: $router.path) {
-            NotesListView()
+            NotesListView(viewModel: NotesListViewModel(environment: environment))
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route)
                 }
@@ -79,25 +80,19 @@ private struct SettingsTab: View {
 
 // MARK: - Route resolution
 
-/// The single place a `Route` becomes a screen. Phase 2 replaces these
-/// placeholders with the real editor and detail views.
+/// The single place a `Route` becomes a screen. View models are built here because
+/// this is the deepest point that still has access to the environment before the
+/// destination view's `@State` is initialised.
 private struct RouteDestination: View {
+    @Environment(AppEnvironment.self) private var environment
     let route: Route
 
     var body: some View {
         switch route {
         case .noteDetail(let noteID):
-            PlaceholderScreen(
-                title: "Note",
-                message: "The note detail screen arrives in Phase 2.\n\(noteID.uuidString)",
-                systemImage: "doc.text"
-            )
+            NoteDetailView(viewModel: NoteDetailViewModel(environment: environment, noteID: noteID))
         case .noteEditor(let noteID):
-            PlaceholderScreen(
-                title: noteID == nil ? "New Note" : "Edit Note",
-                message: "The note editor arrives in Phase 2.",
-                systemImage: "square.and.pencil"
-            )
+            NoteEditorView(viewModel: NoteEditorViewModel(environment: environment, noteID: noteID))
         }
     }
 }
