@@ -34,6 +34,22 @@ protocol AIRepository {
 
     func deleteTask(id: UUID) throws
 
-    /// Removes every summary and generated task in the library.
+    // MARK: - Ask
+
+    /// Streams a grounded answer chunk by chunk and records the exchange.
+    ///
+    /// The question is persisted before the first chunk, so a conversation reads correctly
+    /// even if the answer is stopped part-way; whatever was streamed before a Stop is
+    /// persisted as the assistant's turn, because that is what the user actually saw.
+    ///
+    /// Cancelling the consuming task ends the stream and the work behind it.
+    func ask(note: Note, question: String, chunkDelay: Duration) -> AsyncStream<String>
+
+    /// The note's conversation so far, oldest first.
+    func chatHistory(noteID: UUID) throws -> [ChatMessage]
+
+    func clearChat(noteID: UUID) throws
+
+    /// Removes every summary, generated task and conversation in the library.
     func clearAIHistory() throws
 }

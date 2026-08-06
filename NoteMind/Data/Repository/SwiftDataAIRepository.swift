@@ -89,6 +89,7 @@ final class SwiftDataAIRepository: AIRepository {
 
     @discardableResult
     func summarize(note: Note, maxPoints: Int) async throws -> NoteSummary {
+        // Drained straight away, so pacing would be pure latency — no delay here.
         let text = await drain(service.run(.summarize(maxPoints: maxPoints), on: note))
         let points = Self.lines(in: text)
 
@@ -170,12 +171,80 @@ final class SwiftDataAIRepository: AIRepository {
         broadcaster.storeDidChange()
     }
 
+    // MARK: - Ask
+
+    func ask(note: Note, question: String, chunkDelay: Duration) -> AsyncStream<String> {
+        AsyncStream { continuation in
+            let task = Task { @MainActor in
+                // Recorded before the first chunk so a stopped answer still leaves a
+                // coherent conversation behind.
+                try? appendTurn(noteID: note.id, role: .user, text: question.trimmed)
+
+                var answer = ""
+                let stream = service.run(
+                    .ask(question: question),
+                    on: note,
+                    options: AIRunOptions(chunkDelay: chunkDelay)
+                )
+                for await chunk in stream {
+                    answer += chunk
+                    continuation.yield(chunk)
+                }
+
+                // Cancellation is cooperative: the loop above simply ends, and what was
+                // streamed before the Stop is what gets recorded.
+                if !answer.isBlank {
+                    try? appendTurn(noteID: note.id, role: .assistant, text: answer)
+                }
+                continuation.finish()
+            }
+
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func chatHistory(noteID: UUID) throws -> [ChatMessage] {
+        guard let entity = try noteEntity(id: noteID) else { return [] }
+        return entity.chatTurns
+            .sorted { ($0.orderIndex, $0.createdAt) < ($1.orderIndex, $1.createdAt) }
+            .compactMap(ChatMessageMapper.toDomain)
+    }
+
+    func clearChat(noteID: UUID) throws {
+        guard let entity = try noteEntity(id: noteID) else { throw AppError.notFound }
+        for turn in entity.chatTurns {
+            context.delete(turn)
+        }
+        try save()
+        broadcaster.storeDidChange()
+    }
+
+    private func appendTurn(noteID: UUID, role: ChatMessage.Role, text: String) throws {
+        guard !text.isBlank else { return }
+        guard let entity = try noteEntity(id: noteID) else { throw AppError.notFound }
+
+        let turn = ChatTurnEntity(
+            roleRaw: role.rawValue,
+            text: text,
+            orderIndex: entity.chatTurns.count,
+            createdAt: clock.now
+        )
+        context.insert(turn)
+        turn.note = entity
+
+        try save()
+        broadcaster.storeDidChange()
+    }
+
     func clearAIHistory() throws {
         for summary in try fetch(FetchDescriptor<NoteSummaryEntity>()) {
             context.delete(summary)
         }
         for task in try fetch(FetchDescriptor<GeneratedTaskEntity>()) {
             context.delete(task)
+        }
+        for turn in try fetch(FetchDescriptor<ChatTurnEntity>()) {
+            context.delete(turn)
         }
         try save()
         broadcaster.storeDidChange()

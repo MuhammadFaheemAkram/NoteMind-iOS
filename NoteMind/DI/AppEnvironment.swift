@@ -50,6 +50,9 @@ final class AppEnvironment {
     let toggleTask: ToggleTaskUseCase
     let deleteTask: DeleteTaskUseCase
     let clearAIHistory: ClearAIHistoryUseCase
+    let askNote: AskNoteUseCase
+    let loadChatHistory: LoadChatHistoryUseCase
+    let clearChat: ClearChatUseCase
 
     init(
         settingsStore: SettingsStore,
@@ -98,6 +101,9 @@ final class AppEnvironment {
         self.toggleTask = ToggleTaskUseCase(repository: aiRepository)
         self.deleteTask = DeleteTaskUseCase(repository: aiRepository)
         self.clearAIHistory = ClearAIHistoryUseCase(repository: aiRepository)
+        self.askNote = AskNoteUseCase(repository: aiRepository, settings: settingsStore)
+        self.loadChatHistory = LoadChatHistoryUseCase(repository: aiRepository)
+        self.clearChat = ClearChatUseCase(repository: aiRepository)
     }
 
     /// Wiring used by the running app.

@@ -38,6 +38,9 @@ final class NoteEntity {
     @Relationship(deleteRule: .cascade, inverse: \GeneratedTaskEntity.note)
     var generatedTasks: [GeneratedTaskEntity]
 
+    @Relationship(deleteRule: .cascade, inverse: \ChatTurnEntity.note)
+    var chatTurns: [ChatTurnEntity]
+
     init(
         id: UUID = UUID(),
         title: String,
@@ -46,7 +49,8 @@ final class NoteEntity {
         updatedAt: Date,
         tags: [TagEntity] = [],
         summary: NoteSummaryEntity? = nil,
-        generatedTasks: [GeneratedTaskEntity] = []
+        generatedTasks: [GeneratedTaskEntity] = [],
+        chatTurns: [ChatTurnEntity] = []
     ) {
         self.id = id
         self.title = title
@@ -56,5 +60,6 @@ final class NoteEntity {
         self.tags = tags
         self.summary = summary
         self.generatedTasks = generatedTasks
+        self.chatTurns = chatTurns
     }
 }

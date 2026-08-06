@@ -47,7 +47,9 @@ enum TestFactory {
     @MainActor
     static func makeAIStack(
         clock: any AppClock = FixedClock(),
-        service: any AIService = FakeAIService(streamer: Streamer(chunkDelay: .zero))
+        // Pacing is per-call now (`AIRunOptions`), so the default engine is already
+        // instant for anything the repository drains.
+        service: any AIService = FakeAIService()
     ) throws -> (notes: SwiftDataNoteRepository, ai: SwiftDataAIRepository) {
         let container = try PersistenceController.makeContainer(inMemory: true)
         let broadcaster = StoreChangeBroadcaster()

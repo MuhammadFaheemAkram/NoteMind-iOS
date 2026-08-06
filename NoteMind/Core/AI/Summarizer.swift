@@ -72,7 +72,7 @@ struct Summarizer: Sendable {
     /// How often each content lemma appears across the whole note.
     private static func lemmaFrequencies(in text: String) -> [String: Int] {
         var counts: [String: Int] = [:]
-        forEachContentLemma(in: text) { lemma in
+        forEachContentWord(in: text) { _, lemma in
             counts[lemma, default: 0] += 1
         }
         return counts
@@ -81,7 +81,7 @@ struct Summarizer: Sendable {
     private static func score(_ sentence: String, frequencies: [String: Int]) -> Double {
         var lemmaCount = 0
         var total = 0
-        forEachContentLemma(in: sentence) { lemma in
+        forEachContentWord(in: sentence) { _, lemma in
             lemmaCount += 1
             total += frequencies[lemma] ?? 0
         }
@@ -93,7 +93,30 @@ struct Summarizer: Sendable {
         return Double(total) / Double(lemmaCount).squareRoot()
     }
 
-    private static func forEachContentLemma(in text: String, _ body: (String) -> Void) {
+    /// The lemmas of `text`'s topic-carrying words, used for frequency scoring.
+    static func contentLemmas(in text: String) -> [String] {
+        var lemmas: [String] = []
+        forEachContentWord(in: text) { _, lemma in lemmas.append(lemma) }
+        return lemmas
+    }
+
+    /// Lemma **and** lowercased surface form for every content word.
+    ///
+    /// `NoteQA` matches on this rather than lemmas alone, because a word's lemma depends on
+    /// how it was parsed: "Marketing will publish…" reads as a noun (lemma "marketing")
+    /// while "What is marketing doing?" reads as a verb (lemma "market"). Lemma-only
+    /// matching misses that pair entirely. Indexing both forms costs nothing and removes a
+    /// whole class of false negative.
+    static func contentTerms(in text: String) -> Set<String> {
+        var terms: Set<String> = []
+        forEachContentWord(in: text) { word, lemma in
+            terms.insert(word)
+            terms.insert(lemma)
+        }
+        return terms
+    }
+
+    private static func forEachContentWord(in text: String, _ body: (_ word: String, _ lemma: String) -> Void) {
         guard !text.isEmpty else { return }
         let tagger = NLTagger(tagSchemes: [.lexicalClass, .lemma])
         tagger.string = text
@@ -105,8 +128,9 @@ struct Summarizer: Sendable {
             options: taggerOptions
         ) { tag, range in
             guard let tag, contentClasses.contains(tag) else { return true }
+            let word = String(text[range]).lowercased()
             let lemma = tagger.tag(at: range.lowerBound, unit: .word, scheme: .lemma).0?.rawValue
-            body((lemma ?? String(text[range])).lowercased())
+            body(word, (lemma ?? word).lowercased())
             return true
         }
     }

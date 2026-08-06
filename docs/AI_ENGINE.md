@@ -30,24 +30,25 @@ Three reasons, in order of importance:
 ## Architecture
 
 ```
-Feature layer            NoteDetailViewModel
+Feature layer            NoteDetailViewModel · AskNoteViewModel
                                 │  intents: summarize / extractTasks / ask
                                 ▼
-Domain layer             SummarizeNoteUseCase · ExtractTasksUseCase
+Domain layer             SummarizeNoteUseCase · ExtractTasksUseCase · AskNoteUseCase
                                 │
                                 ▼
                          AIRepository  (protocol)
                                 │
 Data layer               SwiftDataAIRepository ──── persists ───▶ SwiftData
                                 │
-                                │ AIService.run(capability, on: note)
+                                │ AIService.run(capability, on: note, options:)
                                 ▼
 Core/AI                  AIService  (protocol)
                                 │
                          FakeAIService
                             ├── Summarizer      (NaturalLanguage)
                             ├── TaskExtractor   (NaturalLanguage + rules)
-                            └── Streamer        (chunking + delay)
+                            ├── NoteQA          (retrieval over the note)
+                            └── Streamer        (chunking + pacing)
 ```
 
 Two boundaries matter:
@@ -72,8 +73,12 @@ enum AICapability: Sendable, Equatable {
     case ask(question: String)
 }
 
+struct AIRunOptions: Sendable, Equatable {
+    var chunkDelay: Duration = .zero
+}
+
 protocol AIService: Sendable {
-    func run(_ capability: AICapability, on note: Note) -> AsyncStream<String>
+    func run(_ capability: AICapability, on note: Note, options: AIRunOptions) -> AsyncStream<String>
 }
 ```
 
@@ -81,9 +86,11 @@ Every capability returns `AsyncStream<String>`, even the ones whose result is kn
 instantly. That is deliberate: it is the shape a real streaming model has, so the UI, the
 repository and the tests are already written against the interface they would keep.
 
-`summarize` carries its own point budget rather than reading a setting. That keeps the
-engine stateless — and therefore trivially `Sendable` — with `SummarizeNoteUseCase`
-resolving the user's preference and passing it in.
+The split between capability and options is deliberate too: **capability parameters
+describe the answer, options describe the transport.** `summarize` carries its own point
+budget; pacing is an option. Both are passed per call rather than stored, which is what
+keeps the engine stateless — and therefore trivially `Sendable`. The use cases resolve the
+user's preferences and pass them in.
 
 Line-oriented capabilities (`summarize`, `extractTasks`) emit their items separated by
 newlines; the repository splits them back out. `ask` returns prose.
@@ -171,10 +178,40 @@ does not un-tick it.
 
 ## Ask — grounded question answering
 
-Arriving in **Phase 4** (`NoteQA`). The design: retrieve the note's most relevant sentences
-by keyword overlap with the question, and compose an answer from them. When nothing matches
-well enough, it says so rather than guessing — the same anti-fabrication stance as
-Summarize, enforced by the fact that it can only return text the note contains.
+**What it does:** answers a question using the note's own sentences, and says so plainly
+when the note doesn't contain the answer.
+
+**The algorithm** (`Core/AI/NoteQA.swift`):
+
+1. **Reduce the question to query terms** — its content words, minus a small list of
+   auxiliaries ("is", "does", "have") and meta-verbs ("say", "tell", "mention") that survive
+   part-of-speech filtering but carry no topic meaning.
+2. **Index every sentence** by its content words.
+3. **Weight each query term by IDF** over the note's own sentences:
+   `log(1 + sentences / (1 + sentencesContaining(term)))`. A word appearing in every
+   sentence can't tell you which sentence to pick; a word appearing once is highly
+   diagnostic.
+4. **Score each sentence** as the sum of the IDF weights of the query terms it contains.
+5. **Return the best few**, restored to document order. If nothing scores above zero,
+   return the not-found message.
+
+**Matching on lemma *and* surface form.** The first version matched lemmas only, and missed
+an obvious case: "Marketing will publish a blog post" parses "Marketing" as a noun (lemma
+`marketing`), while "What is marketing doing?" parses it as a verb (lemma `market`). Same
+word, different lemma, no match. Indexing both the lemma and the lowercased surface form
+costs nothing and removes the whole class of failure — inflections still match through the
+lemma, and part-of-speech disagreements still match through the surface form.
+
+**It cannot fabricate.** The only text it can emit is text the note contains, plus two fixed
+fallback messages. A test asserts the property directly: every answer must be exactly some
+of the note's own sentences, joined. The UI holds up its end too — `NoteQA.isFallback`
+tells the chat bubble to withhold the "grounded in this note" attribution from the engine's
+own messages, so the app never claims to be quoting something it isn't.
+
+**Conversations persist.** Each turn is a `ChatTurnEntity` cascade-deleted with its note.
+The question is written before the first chunk streams, so a stopped answer still leaves a
+coherent transcript — and whatever text arrived before the Stop is recorded as the
+assistant's turn, because that is what the user actually saw.
 
 ---
 
@@ -207,7 +244,12 @@ string, newlines included. That is asserted by a test, and it is what allows the
 to reassemble line-oriented output reliably.
 
 The artificial delay is honest about what it is: the on-device engine knows its whole
-answer immediately. The delay exists so the interface is the one a real model would need.
+answer immediately. The delay exists so the interface is the one a real model would need —
+and it is scoped to where it helps. Pacing is passed per call through `AIRunOptions`, so
+Summarize and Extract Tasks, whose results the repository drains in one go, run at
+`.zero`; only Ask, whose output the user watches arrive, uses the pace from the
+streaming-speed setting. Slowing down a result nobody is watching would be latency
+theatre.
 
 ---
 
@@ -217,6 +259,7 @@ answer immediately. The delay exists so the interface is the one a real model wo
 |---|---|---|
 | `NoteSummary` | `NoteSummaryEntity` | One per note; re-running replaces it |
 | `GeneratedTask` | `GeneratedTaskEntity` | Many per note; `isDone` is user-owned |
+| `ChatMessage` | `ChatTurnEntity` | Many per note; role stored as its raw string |
 
 Both relate to `NoteEntity` with `deleteRule: .cascade`, so deleting a note takes its AI
 output with it. Because two repositories now write to the same `ModelContext` and their
@@ -314,5 +357,10 @@ no network:
   normalised.
 - **Streamer** — chunks concatenate back to the input exactly at every chunk size;
   newlines survive; cancellation stops emission early.
+- **NoteQA** — grounded answers come back verbatim; the right sentence is chosen; rare
+  words outrank common ones; inflections and part-of-speech shifts both match; unanswerable
+  questions, contentless questions and empty notes each hit their fallback.
 - **AIRepository** — summaries persist and replace; extraction preserves `isDone` across
   re-runs and drops stale items; deleting a note cascades and republishes.
+- **Chat** — both turns are recorded in order; a Stop mid-answer still records the question
+  and the partial answer; conversations are scoped per note and cascade with it.

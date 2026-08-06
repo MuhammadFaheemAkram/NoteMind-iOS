@@ -16,15 +16,16 @@ fully offline, sends nothing anywhere, and ships no API keys.
 
 ## Status
 
-🚧 **Phase 3 of 6 complete** — notes persist with tags and search, and the on-device
-assistant can summarize a note and pull out its action items. Streaming Q&A is next.
+🚧 **Phase 4 of 6 complete** — notes persist with tags and search, and the on-device
+assistant summarizes, extracts action items, and answers questions about a note with the
+answer streaming in and a Stop button that genuinely cancels it.
 
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Foundation — config, design system, DI, routing, tab shell | ✅ Done |
 | 2 | Notes CRUD + editor (SwiftData, search, tags) | ✅ Done |
 | 3 | On-device AI — summarize + extract tasks | ✅ Done |
-| 4 | Streaming ask-your-notes | ⏳ Planned |
+| 4 | Streaming ask-your-notes | ✅ Done |
 | 5 | Tasks, tags, search polish, settings | ⏳ Planned |
 | 6 | Documentation & CI | ⏳ Planned |
 
@@ -35,11 +36,11 @@ assistant can summarize a note and pull out its action items. Streaming Q&A is n
 - **Notes** — create, edit, delete and tag notes; search and filter by tag
 - **Summarize** — extractive key points from any note, generated on-device
 - **Extract tasks** — action items pulled out of a note, checkable and re-runnable
-- **Ask your notes** — a chat-style sheet whose answer streams in, with a Stop button that
-  genuinely cancels the work *(Phase 4)*
+- **Ask your notes** — a chat-style sheet whose answer streams in, grounded in the note's
+  own sentences, with a Stop button that genuinely cancels the work
 - **Tasks** — every generated task across all notes, grouped by source note *(Phase 5)*
 - **Settings** — appearance, streaming speed, summary length, clear AI history *(appearance
-  in Phase 1, rest in Phase 5)*
+  now; the rest of the UI in Phase 5)*
 - **Offline first** — no network code anywhere in the app
 
 ## Tech stack
@@ -117,18 +118,18 @@ NoteMind/
 ├── Core/
 │   ├── Common/             AppError, AppClock, String/Date extensions
 │   ├── DesignSystem/       Theme tokens + reusable components
-│   ├── AI/                 AIService, FakeAIService, Summarizer, TaskExtractor, Streamer
+│   ├── AI/                 AIService, FakeAIService, Summarizer, TaskExtractor, NoteQA, Streamer
 │   ├── Persistence/        PersistenceController, entities, StoreChangeBroadcaster
 │   ├── Storage/            SettingsStore
 │   └── Navigation/         Route, SheetRoute, AppTab, Router
 ├── Domain/
-│   ├── Model/              Note, Tag, NoteSummary, GeneratedTask, SummaryLength
+│   ├── Model/              Note, Tag, NoteSummary, GeneratedTask, ChatMessage, …
 │   ├── Repository/         NoteRepository, AIRepository protocols
-│   └── UseCase/            Notes, tags, search, summarize, extract, tasks
+│   └── UseCase/            Notes, tags, search, summarize, extract, tasks, ask
 ├── Data/                   SwiftData repositories + mappers
 ├── Feature/
 │   ├── NotesList/  NoteEditor/  NoteDetail/
-│   ├── AskNote/            Streaming Q&A sheet                       (Phase 4)
+│   ├── AskNote/            Streaming Q&A sheet
 │   ├── Tasks/
 │   └── Settings/
 └── DI/                     AppEnvironment (composition root)
@@ -141,7 +142,7 @@ docs/                       Architecture, testing and learning docs
 
 All spacing, radii, colours, typography and animation live in `Theme`. Components so far:
 `NMButton`, `TagChip`, `SearchField`, `NoteCard`, `AIActionBar`, `SummaryPanel`, `TaskRow`,
-`LoadingView`, `ErrorView`, `EmptyStateView`. Phase 4 adds `StreamingBubble`.
+`StreamingBubble`, `LoadingView`, `ErrorView`, `EmptyStateView`.
 Colours are built from system colours, so light mode, dark mode and increased contrast work
 without a second palette; every font is a relative system style, so Dynamic Type scales the
 whole UI.
@@ -176,6 +177,10 @@ output on-device from the note's own text:
 - **Extract Tasks** reads checkbox lines, marker words (`TODO:`, "need to", …) and
   imperative-mood sentences. It tells "Ship the editor" from "We agreed to ship the editor"
   by checking that the opening verb equals its own lemma, which is true only of base forms.
+- **Ask** reduces your question to its meaningful words, weights them by how diagnostic each
+  one is across the note's sentences, and answers with the best-matching sentences. When
+  nothing matches it says so — it cannot fabricate, because the only text it can emit is
+  text the note already contains.
 
 Results are delivered through `AsyncStream<String>` with an artificial inter-chunk delay, so
 every consumer is already written against the interface a real streaming model would need.
@@ -184,8 +189,8 @@ real LLM — including why API keys must never ship in a client.
 
 ## Local persistence
 
-SwiftData (`@Model`) stores notes, tags, summaries and generated tasks; per-note chat turns
-join the schema in Phase 4. AI output cascade-deletes with its note. Views never touch the store directly and never use `@Query` —
+SwiftData (`@Model`) stores notes, tags, summaries, generated tasks and per-note chat
+turns. All AI output cascade-deletes with its note. Views never touch the store directly and never use `@Query` —
 `SwiftDataNoteRepository` maps `@Model` objects to plain `Sendable` domain structs and
 publishes changes as an `AsyncStream`, so the UI stays reactive while persistence stays
 replaceable.
@@ -208,8 +213,9 @@ persistence tests.
 xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-Phase 3 brings the suite to 127 tests: the summarizer, task extractor and streamer as pure
-functions; both repositories against an in-memory container; and every view model. See
+Phase 4 brings the suite to 165 tests: the summarizer, task extractor, QA engine and
+streamer as pure functions; both repositories against an in-memory container — including
+streaming, cancellation and partial-answer persistence; and every view model. See
 `docs/TESTING.md` *(Phase 6)* for the full strategy.
 
 ## Documentation
@@ -220,6 +226,7 @@ functions; both repositories against an in-memory container; and every view mode
 | `docs/PHASE_2_SUMMARY.md` | Notes CRUD, SwiftData, the repository and reactive streams |
 | `docs/AI_ENGINE.md` | How the on-device assistant works; swapping in a real LLM |
 | `docs/PHASE_3_SUMMARY.md` | The AI engine, streaming, and cascade-deleted AI output |
+| `docs/PHASE_4_SUMMARY.md` | Grounded retrieval, real cancellation, chat persistence |
 | `docs/ARCHITECTURE.md` | Layer-by-layer architecture *(Phase 6)* |
 | `docs/TESTING.md` | Testing strategy *(Phase 6)* |
 | `docs/LEARNING_NOTES.md` | Every iOS/Swift concept used *(Phase 6)* |

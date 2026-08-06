@@ -179,10 +179,9 @@ struct NoteDetailViewModelTests {
 
     @Test("A second action is ignored while one is already running")
     func blocksConcurrentActions() async throws {
-        let (repository, ai) = try TestFactory.makeAIStack(
-            // A real delay keeps the first run in flight while the second is attempted.
-            service: FakeAIService(streamer: Streamer(chunkDelay: .milliseconds(30)))
-        )
+        // No delay needed: `perform` sets `runningAction` synchronously, before its task
+        // gets a chance to run, so the second call is already blocked.
+        let (repository, ai) = try TestFactory.makeAIStack()
         let note = try repository.createNote(title: "Sprint planning", body: aiBody, tagIDs: [])
 
         try await withStarted(makeViewModel(noteID: note.id, repository: repository, ai: ai)) { viewModel in
@@ -199,9 +198,7 @@ struct NoteDetailViewModelTests {
 
     @Test("Cancelling a run clears the running state")
     func cancelClearsRunningAction() async throws {
-        let (repository, ai) = try TestFactory.makeAIStack(
-            service: FakeAIService(streamer: Streamer(chunkDelay: .milliseconds(30)))
-        )
+        let (repository, ai) = try TestFactory.makeAIStack()
         let note = try repository.createNote(title: "Sprint planning", body: aiBody, tagIDs: [])
 
         try await withStarted(makeViewModel(noteID: note.id, repository: repository, ai: ai)) { viewModel in

@@ -18,7 +18,8 @@ enum PersistenceController {
             NoteEntity.self,
             TagEntity.self,
             NoteSummaryEntity.self,
-            GeneratedTaskEntity.self
+            GeneratedTaskEntity.self,
+            ChatTurnEntity.self
         ])
     }
 

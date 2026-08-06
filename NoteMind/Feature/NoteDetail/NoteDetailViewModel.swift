@@ -108,8 +108,9 @@ final class NoteDetailViewModel {
 
     // MARK: - Assistant
 
+    /// Ask is not handled here — it presents a sheet, and navigation belongs to the view.
     func perform(_ action: AIActionBar.Action) {
-        guard runningAction == nil, case .loaded(let note) = state else { return }
+        guard action != .ask, runningAction == nil, case .loaded(let note) = state else { return }
 
         runningAction = action
         aiTask = Task { [weak self] in
@@ -122,8 +123,7 @@ final class NoteDetailViewModel {
                 case .extractTasks:
                     try await self.extractTasks(note: note)
                 case .ask:
-                    // Wired up in Phase 4.
-                    break
+                    break // handled by the view as a sheet presentation
                 }
             } catch is CancellationError {
                 // Leaving the screen mid-run is not a failure worth reporting.

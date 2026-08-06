@@ -10,6 +10,7 @@ import SwiftUI
 /// Read view for a note, with the assistant panel beneath it.
 struct NoteDetailView: View {
     @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var environment
     @State private var viewModel: NoteDetailViewModel
     @State private var isConfirmingDelete = false
 
@@ -18,7 +19,9 @@ struct NoteDetailView: View {
     }
 
     var body: some View {
-        Group {
+        @Bindable var router = router
+
+        return Group {
             switch viewModel.state {
             case .loading:
                 LoadingView()
@@ -87,6 +90,12 @@ struct NoteDetailView: View {
         } message: {
             Text(viewModel.aiErrorMessage ?? "")
         }
+        .sheet(item: $router.presentedSheet) { sheet in
+            switch sheet {
+            case .askNote(let noteID):
+                AskNoteView(viewModel: AskNoteViewModel(environment: environment, noteID: noteID))
+            }
+        }
         .task { await viewModel.start() }
         .onDisappear { viewModel.cancelRunningAction() }
     }
@@ -113,10 +122,14 @@ struct NoteDetailView: View {
 
                 AIActionBar(
                     runningAction: viewModel.runningAction,
-                    // Ask needs the streaming Q&A engine, which arrives in Phase 4.
-                    disabledActions: [.ask]
+                    // Nothing to summarize, extract or ask about until there's a body.
+                    disabledActions: note.body.isBlank ? [.summarize, .extractTasks, .ask] : []
                 ) { action in
-                    viewModel.perform(action)
+                    if action == .ask {
+                        router.present(.askNote(noteID: viewModel.noteID))
+                    } else {
+                        viewModel.perform(action)
+                    }
                 }
 
                 SummaryPanel(

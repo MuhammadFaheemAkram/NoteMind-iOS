@@ -17,6 +17,7 @@ final class SettingsStore {
     private enum Key {
         static let appearance = "settings.appearance"
         static let summaryLength = "settings.summaryLength"
+        static let streamingSpeed = "settings.streamingSpeed"
     }
 
     private let defaults: UserDefaults
@@ -31,11 +32,18 @@ final class SettingsStore {
         didSet { defaults.set(summaryLength.rawValue, forKey: Key.summaryLength) }
     }
 
+    /// Read by `AskNoteUseCase` on every question. Picker lands in Phase 5.
+    var streamingSpeed: StreamingSpeed {
+        didSet { defaults.set(streamingSpeed.rawValue, forKey: Key.streamingSpeed) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.appearance = defaults.string(forKey: Key.appearance)
             .flatMap(AppAppearance.init(rawValue:)) ?? .system
         self.summaryLength = defaults.string(forKey: Key.summaryLength)
             .flatMap(SummaryLength.init(rawValue:)) ?? .standard
+        self.streamingSpeed = defaults.string(forKey: Key.streamingSpeed)
+            .flatMap(StreamingSpeed.init(rawValue:)) ?? .natural
     }
 }

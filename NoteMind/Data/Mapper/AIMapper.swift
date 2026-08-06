@@ -30,3 +30,23 @@ enum GeneratedTaskMapper {
         )
     }
 }
+
+enum ChatMessageMapper {
+
+    /// Skips rows whose note is gone or whose role this version doesn't recognise, rather
+    /// than failing the whole conversation over one bad turn.
+    static func toDomain(_ entity: ChatTurnEntity) -> ChatMessage? {
+        guard
+            let noteID = entity.note?.id,
+            let role = ChatMessage.Role(rawValue: entity.roleRaw)
+        else { return nil }
+
+        return ChatMessage(
+            id: entity.id,
+            noteID: noteID,
+            role: role,
+            text: entity.text,
+            createdAt: entity.createdAt
+        )
+    }
+}
