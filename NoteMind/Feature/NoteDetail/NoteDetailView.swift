@@ -7,8 +7,7 @@
 
 import SwiftUI
 
-/// Read view for a note. The AI panel below the body is a placeholder until Phase 3
-/// wires up Summarize and Extract Tasks.
+/// Read view for a note, with the assistant panel beneath it.
 struct NoteDetailView: View {
     @Environment(Router.self) private var router
     @State private var viewModel: NoteDetailViewModel
@@ -75,33 +74,29 @@ struct NoteDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This can't be undone.")
+            Text("Its summary and tasks go with it. This can't be undone.")
+        }
+        .alert(
+            "The assistant stopped",
+            isPresented: Binding(
+                get: { viewModel.aiErrorMessage != nil },
+                set: { if !$0 { viewModel.dismissAIError() } }
+            )
+        ) {
+            Button("OK", role: .cancel) { viewModel.dismissAIError() }
+        } message: {
+            Text(viewModel.aiErrorMessage ?? "")
         }
         .task { await viewModel.start() }
+        .onDisappear { viewModel.cancelRunningAction() }
     }
+
+    // MARK: - Content
 
     private func content(_ note: Note) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
-                VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-                    Text(note.displayTitle)
-                        .font(Theme.Typography.screenTitle)
-
-                    Text("Updated \(note.updatedAt.relativeDescription()) · \(note.createdAt.shortDateTime)")
-                        .font(Theme.Typography.caption)
-                        .foregroundStyle(Theme.Palette.secondaryText)
-                }
-
-                if !note.tags.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack(spacing: Theme.Spacing.sm) {
-                            ForEach(note.tags) { tag in
-                                TagChip(name: tag.name, colorHex: tag.colorHex)
-                            }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
-                }
+                header(note)
 
                 if note.body.isBlank {
                     Text("This note has no body yet.")
@@ -114,24 +109,85 @@ struct NoteDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                aiPanelPlaceholder
+                Divider()
+
+                AIActionBar(
+                    runningAction: viewModel.runningAction,
+                    // Ask needs the streaming Q&A engine, which arrives in Phase 4.
+                    disabledActions: [.ask]
+                ) { action in
+                    viewModel.perform(action)
+                }
+
+                SummaryPanel(
+                    summary: viewModel.summary,
+                    isRunning: viewModel.runningAction == .summarize
+                ) {
+                    viewModel.perform(.summarize)
+                }
+
+                tasksSection
             }
             .padding(Theme.Spacing.lg)
         }
     }
 
-    private var aiPanelPlaceholder: some View {
+    private func header(_ note: Note) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-            Label("Assistant", systemImage: "sparkles")
-                .font(Theme.Typography.sectionTitle)
-                .foregroundStyle(Theme.Palette.ai)
-            Text("Summarize, Extract Tasks and Ask arrive in Phases 3 and 4. They'll run entirely on this device.")
-                .font(Theme.Typography.snippet)
+            Text(note.displayTitle)
+                .font(Theme.Typography.screenTitle)
+
+            Text("Updated \(note.updatedAt.relativeDescription()) · \(note.createdAt.shortDateTime)")
+                .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Palette.secondaryText)
+
+            if !note.tags.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: Theme.Spacing.sm) {
+                        ForEach(note.tags) { tag in
+                            TagChip(name: tag.name, colorHex: tag.colorHex)
+                        }
+                    }
+                    .padding(.vertical, Theme.Spacing.xxs)
+                }
+                .scrollIndicators(.hidden)
+            }
         }
-        .padding(Theme.Spacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Palette.ai.opacity(0.08), in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var tasksSection: some View {
+        let isExtracting = viewModel.runningAction == .extractTasks
+
+        if isExtracting || !viewModel.tasks.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+                Label("Action items", systemImage: "checklist")
+                    .font(Theme.Typography.sectionTitle)
+                    .foregroundStyle(Theme.Palette.ai)
+
+                if isExtracting {
+                    HStack(spacing: Theme.Spacing.sm) {
+                        ProgressView().controlSize(.small)
+                        Text("Looking for action items…")
+                            .font(Theme.Typography.snippet)
+                            .foregroundStyle(Theme.Palette.secondaryText)
+                    }
+                } else {
+                    ForEach(viewModel.tasks) { task in
+                        TaskRow(task: task) {
+                            viewModel.toggle(taskID: task.id)
+                        }
+                    }
+                }
+            }
+            .padding(Theme.Spacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                Theme.Palette.surface,
+                in: RoundedRectangle(cornerRadius: Theme.Radius.lg, style: .continuous)
+            )
+            .animation(Theme.Motion.standard, value: viewModel.tasks)
+        }
     }
 }
 
@@ -143,6 +199,7 @@ struct NoteDetailView: View {
         body: """
         We agreed to ship the editor this week.
         TODO: write the migration note for the schema change.
+        Need to ask design about the empty state copy.
         """,
         tagIDs: [tag?.id].compactMap { $0 }
     )

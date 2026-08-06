@@ -11,9 +11,6 @@ import SwiftData
 /// The composition root. Everything the app depends on is built here once and
 /// handed down through SwiftUI's environment — there is no service locator and no
 /// third-party DI container (conventions §1).
-///
-/// Later phases extend this with the `AIService` and its use cases; the shape of the
-/// injection point stays the same.
 @MainActor
 @Observable
 final class AppEnvironment {
@@ -22,13 +19,18 @@ final class AppEnvironment {
     let clock: any AppClock
     let modelContainer: ModelContainer
     let noteRepository: any NoteRepository
+    let aiRepository: any AIRepository
+
+    /// The single place the assistant is chosen. Swapping `FakeAIService` for a networked
+    /// implementation is a change to this line and nothing else — see `docs/AI_ENGINE.md`.
+    let aiService: any AIService
 
     /// `true` when the on-disk store could not be opened and the app fell back to a
     /// throwaway in-memory one. Surfaced in Settings so the user is told their notes
     /// are not being saved, rather than discovering it after a relaunch.
     let isUsingEphemeralStore: Bool
 
-    // MARK: Use cases
+    // MARK: Note use cases
 
     let observeNotes: ObserveNotesUseCase
     let getNote: GetNoteUseCase
@@ -39,28 +41,63 @@ final class AppEnvironment {
     let observeTags: ObserveTagsUseCase
     let addTag: AddTagUseCase
 
+    // MARK: AI use cases
+
+    let summarizeNote: SummarizeNoteUseCase
+    let extractTasks: ExtractTasksUseCase
+    let observeSummary: ObserveSummaryUseCase
+    let observeTasks: ObserveTasksUseCase
+    let toggleTask: ToggleTaskUseCase
+    let deleteTask: DeleteTaskUseCase
+    let clearAIHistory: ClearAIHistoryUseCase
+
     init(
         settingsStore: SettingsStore,
         modelContainer: ModelContainer,
+        aiService: any AIService = FakeAIService(),
         clock: any AppClock = SystemClock(),
         isUsingEphemeralStore: Bool = false
     ) {
         self.settingsStore = settingsStore
         self.modelContainer = modelContainer
+        self.aiService = aiService
         self.clock = clock
         self.isUsingEphemeralStore = isUsingEphemeralStore
 
-        let repository = SwiftDataNoteRepository(container: modelContainer, clock: clock)
-        self.noteRepository = repository
+        // One broadcaster shared by both repositories: notes and AI output are linked by
+        // cascade delete, so a write in one has to republish the other.
+        let broadcaster = StoreChangeBroadcaster()
 
-        self.observeNotes = ObserveNotesUseCase(repository: repository)
-        self.getNote = GetNoteUseCase(repository: repository)
-        self.createNote = CreateNoteUseCase(repository: repository)
-        self.updateNote = UpdateNoteUseCase(repository: repository)
-        self.deleteNote = DeleteNoteUseCase(repository: repository)
+        let noteRepository = SwiftDataNoteRepository(
+            container: modelContainer,
+            broadcaster: broadcaster,
+            clock: clock
+        )
+        let aiRepository = SwiftDataAIRepository(
+            container: modelContainer,
+            service: aiService,
+            broadcaster: broadcaster,
+            clock: clock
+        )
+        self.noteRepository = noteRepository
+        self.aiRepository = aiRepository
+
+        self.observeNotes = ObserveNotesUseCase(repository: noteRepository)
+        self.getNote = GetNoteUseCase(repository: noteRepository)
+        self.createNote = CreateNoteUseCase(repository: noteRepository)
+        self.updateNote = UpdateNoteUseCase(repository: noteRepository)
+        self.deleteNote = DeleteNoteUseCase(repository: noteRepository)
         self.searchNotes = SearchNotesUseCase()
-        self.observeTags = ObserveTagsUseCase(repository: repository)
-        self.addTag = AddTagUseCase(repository: repository)
+        self.observeTags = ObserveTagsUseCase(repository: noteRepository)
+        self.addTag = AddTagUseCase(repository: noteRepository)
+
+        self.summarizeNote = SummarizeNoteUseCase(repository: aiRepository, settings: settingsStore)
+        self.extractTasks = ExtractTasksUseCase(repository: aiRepository)
+        self.observeSummary = ObserveSummaryUseCase(repository: aiRepository)
+        self.observeTasks = ObserveTasksUseCase(repository: aiRepository)
+        self.toggleTask = ToggleTaskUseCase(repository: aiRepository)
+        self.deleteTask = DeleteTaskUseCase(repository: aiRepository)
+        self.clearAIHistory = ClearAIHistoryUseCase(repository: aiRepository)
     }
 
     /// Wiring used by the running app.
@@ -92,21 +129,23 @@ final class AppEnvironment {
             isUsingEphemeralStore: true
         )
         if seeded {
-            try? environment.seedPreviewContent()
+            _ = try? environment.seedPreviewContent()
         }
         return environment
     }
 
-    private func seedPreviewContent() throws {
+    @discardableResult
+    private func seedPreviewContent() throws -> Note {
         let work = try addTag(name: "Work", existingTagCount: 0)
         let ideas = try addTag(name: "Ideas", existingTagCount: 1)
 
-        try createNote(
+        let planning = try createNote(
             title: "Sprint planning",
             body: """
             We agreed to ship the editor this week.
             TODO: write the migration note for the schema change.
             Need to ask design about the empty state copy.
+            The team wants the summarizer to run entirely on device.
             """,
             tagIDs: [work.id]
         )
@@ -115,5 +154,6 @@ final class AppEnvironment {
             body: "Structured concurrency talk from WWDC. The SwiftData deep dive. Notes on extractive summarization.",
             tagIDs: [ideas.id]
         )
+        return planning
     }
 }

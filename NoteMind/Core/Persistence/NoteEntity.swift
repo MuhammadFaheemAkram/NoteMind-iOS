@@ -30,13 +30,23 @@ final class NoteEntity {
     @Relationship(inverse: \TagEntity.notes)
     var tags: [TagEntity]
 
+    /// AI output belongs to its note and has no meaning without it, so both relationships
+    /// cascade: deleting a note removes its summary and its generated tasks.
+    @Relationship(deleteRule: .cascade, inverse: \NoteSummaryEntity.note)
+    var summary: NoteSummaryEntity?
+
+    @Relationship(deleteRule: .cascade, inverse: \GeneratedTaskEntity.note)
+    var generatedTasks: [GeneratedTaskEntity]
+
     init(
         id: UUID = UUID(),
         title: String,
         noteBody: String,
         createdAt: Date,
         updatedAt: Date,
-        tags: [TagEntity] = []
+        tags: [TagEntity] = [],
+        summary: NoteSummaryEntity? = nil,
+        generatedTasks: [GeneratedTaskEntity] = []
     ) {
         self.id = id
         self.title = title
@@ -44,5 +54,7 @@ final class NoteEntity {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.tags = tags
+        self.summary = summary
+        self.generatedTasks = generatedTasks
     }
 }

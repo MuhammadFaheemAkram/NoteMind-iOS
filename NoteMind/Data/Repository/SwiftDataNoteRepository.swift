@@ -32,14 +32,35 @@ final class SwiftDataNoteRepository: NoteRepository {
     private let container: ModelContainer
     private let context: ModelContext
     private let clock: any AppClock
+    private let broadcaster: StoreChangeBroadcaster
 
     private var noteObservers: [UUID: AsyncStream<[Note]>.Continuation] = [:]
     private var tagObservers: [UUID: AsyncStream<[Tag]>.Continuation] = [:]
 
-    init(container: ModelContainer, clock: any AppClock = SystemClock()) {
+    private var broadcastToken: UUID?
+
+    init(
+        container: ModelContainer,
+        broadcaster: StoreChangeBroadcaster,
+        clock: any AppClock = SystemClock()
+    ) {
         self.container = container
         self.context = container.mainContext
+        self.broadcaster = broadcaster
         self.clock = clock
+
+        self.broadcastToken = broadcaster.subscribe { [weak self] in
+            self?.publish()
+        }
+    }
+
+    deinit {
+        // `deinit` is nonisolated, so capture the main-actor state rather than reading
+        // `self` inside the hop.
+        if let token = broadcastToken {
+            let broadcaster = broadcaster
+            Task { @MainActor in broadcaster.unsubscribe(token) }
+        }
     }
 
     // MARK: - Observation
@@ -90,7 +111,7 @@ final class SwiftDataNoteRepository: NoteRepository {
         )
         context.insert(entity)
         try save()
-        broadcast()
+        broadcaster.storeDidChange()
         return NoteMapper.toDomain(entity)
     }
 
@@ -101,14 +122,14 @@ final class SwiftDataNoteRepository: NoteRepository {
         entity.tags = try tagEntities(ids: tagIDs)
         entity.updatedAt = clock.now
         try save()
-        broadcast()
+        broadcaster.storeDidChange()
     }
 
     func deleteNote(id: UUID) throws {
         guard let entity = try noteEntity(id: id) else { throw AppError.notFound }
         context.delete(entity)
         try save()
-        broadcast()
+        broadcaster.storeDidChange()
     }
 
     // MARK: - Tags
@@ -125,7 +146,7 @@ final class SwiftDataNoteRepository: NoteRepository {
         let entity = TagEntity(name: cleanedName, colorHex: colorHex)
         context.insert(entity)
         try save()
-        broadcast()
+        broadcaster.storeDidChange()
         return TagMapper.toDomain(entity)
     }
 
@@ -192,8 +213,9 @@ final class SwiftDataNoteRepository: NoteRepository {
         }
     }
 
-    /// Re-reads the store once and pushes the result to every live consumer.
-    private func broadcast() {
+    /// Re-reads the store once and pushes the result to every live consumer. Called for
+    /// any write in the app, not just this repository's — see `StoreChangeBroadcaster`.
+    private func publish() {
         if let notes = try? fetchNotes() {
             for continuation in noteObservers.values { continuation.yield(notes) }
         }

@@ -35,7 +35,31 @@ enum TestFactory {
     @MainActor
     static func makeRepository(clock: any AppClock = FixedClock()) throws -> SwiftDataNoteRepository {
         let container = try PersistenceController.makeContainer(inMemory: true)
-        return SwiftDataNoteRepository(container: container, clock: clock)
+        return SwiftDataNoteRepository(
+            container: container,
+            broadcaster: StoreChangeBroadcaster(),
+            clock: clock
+        )
+    }
+
+    /// A note repository and an AI repository over one store, sharing one broadcaster —
+    /// the same wiring `AppEnvironment` builds, so cascade-delete behaviour is covered.
+    @MainActor
+    static func makeAIStack(
+        clock: any AppClock = FixedClock(),
+        service: any AIService = FakeAIService(streamer: Streamer(chunkDelay: .zero))
+    ) throws -> (notes: SwiftDataNoteRepository, ai: SwiftDataAIRepository) {
+        let container = try PersistenceController.makeContainer(inMemory: true)
+        let broadcaster = StoreChangeBroadcaster()
+        return (
+            SwiftDataNoteRepository(container: container, broadcaster: broadcaster, clock: clock),
+            SwiftDataAIRepository(
+                container: container,
+                service: service,
+                broadcaster: broadcaster,
+                clock: clock
+            )
+        )
     }
 
     static func note(

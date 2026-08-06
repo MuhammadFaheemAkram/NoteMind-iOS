@@ -7,13 +7,13 @@
 
 import SwiftUI
 
-/// Phase 1 placeholder for the generated-tasks screen. Phase 5 fills this in with
-/// every AI-extracted task grouped by its source note.
+/// Placeholder for the library-wide task screen. Extraction works today — tasks appear
+/// on their source note — and Phase 5 collects them all here, grouped by note.
 struct TasksView: View {
     var body: some View {
         EmptyStateView(
             title: "No tasks yet",
-            message: "Tasks that NoteMind extracts from your notes will collect here. The extractor arrives in Phase 3.",
+            message: "Open a note and tap Extract Tasks to pull out its action items. Phase 5 gathers them all here.",
             systemImage: "checklist"
         )
         .background(Theme.Palette.background)

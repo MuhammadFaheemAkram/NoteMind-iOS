@@ -16,7 +16,9 @@ enum PersistenceController {
     static var schema: Schema {
         Schema([
             NoteEntity.self,
-            TagEntity.self
+            TagEntity.self,
+            NoteSummaryEntity.self,
+            GeneratedTaskEntity.self
         ])
     }
 
