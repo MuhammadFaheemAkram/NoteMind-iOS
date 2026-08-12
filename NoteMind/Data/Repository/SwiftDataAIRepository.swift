@@ -254,9 +254,9 @@ final class SwiftDataAIRepository: AIRepository {
 
     /// Collects a whole stream into one string.
     ///
-    /// Phase 3's capabilities are consumed as finished results, so the chunks are joined
-    /// here. Phase 4's Ask screen consumes the identical stream chunk by chunk instead —
-    /// same producer, different consumer.
+    /// Summarize and Extract Tasks are consumed as finished results, so their chunks are
+    /// joined here. Ask consumes the identical stream chunk by chunk instead — same
+    /// producer, different consumer.
     private func drain(_ stream: AsyncStream<String>) async -> String {
         var text = ""
         for await chunk in stream {

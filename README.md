@@ -16,19 +16,34 @@ fully offline, sends nothing anywhere, and ships no API keys.
 
 ## Status
 
-🚧 **Phase 5 of 6 complete** — the app is feature-complete: notes with tags and search, an
-on-device assistant that summarizes, extracts action items and answers questions with
-streamed output, a library-wide task list, tag management, and settings. Documentation and
-CI close it out in Phase 6.
+✅ **Version 1.0 — complete.** 195 tests, zero dependencies, no network code.
 
-| Phase | Scope | State |
+Built in six documented phases, each with its own write-up in `docs/`:
+
+| Phase | Scope | Write-up |
 |---|---|---|
-| 1 | Foundation — config, design system, DI, routing, tab shell | ✅ Done |
-| 2 | Notes CRUD + editor (SwiftData, search, tags) | ✅ Done |
-| 3 | On-device AI — summarize + extract tasks | ✅ Done |
-| 4 | Streaming ask-your-notes | ✅ Done |
-| 5 | Tasks, tags, search polish, settings | ✅ Done |
-| 6 | Documentation & CI | ⏳ Planned |
+| 1 | Foundation — config, design system, DI, routing, tab shell | [PHASE_1](docs/PHASE_1_SUMMARY.md) |
+| 2 | Notes CRUD + editor (SwiftData, search, tags) | [PHASE_2](docs/PHASE_2_SUMMARY.md) |
+| 3 | On-device AI — summarize + extract tasks | [PHASE_3](docs/PHASE_3_SUMMARY.md) |
+| 4 | Streaming ask-your-notes | [PHASE_4](docs/PHASE_4_SUMMARY.md) |
+| 5 | Tasks, tags, search polish, settings | [PHASE_5](docs/PHASE_5_SUMMARY.md) |
+| 6 | Documentation & CI | [PHASE_6](docs/PHASE_6_SUMMARY.md) |
+
+---
+
+## Screenshots
+
+| Notes | Summary | Ask |
+|---|---|---|
+| ![Notes list](docs/screenshots/01-notes-list.png) | ![Summary](docs/screenshots/02-note-detail.png) | ![Ask](docs/screenshots/04-ask-note.png) |
+
+| Tasks | Tags | Settings |
+|---|---|---|
+| ![Tasks](docs/screenshots/05-tasks.png) | ![Tags](docs/screenshots/07-tags.png) | ![Settings](docs/screenshots/06-settings.png) |
+
+More — including the editor, the extracted-tasks panel and dark mode — in
+[docs/SCREENSHOTS.md](docs/SCREENSHOTS.md), which also documents how to regenerate them
+reproducibly from a seeded demo library.
 
 ---
 
@@ -207,44 +222,53 @@ with a Core Data one would not change a single view or view model.
 
 ## Testing
 
-Swift Testing throughout, with protocol fakes and an in-memory `ModelContainer` for
-persistence tests.
+Swift Testing throughout — **195 tests in about a second**.
 
 ```bash
 xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-Phase 5 brings the suite to 195 tests: the summarizer, task extractor, QA engine and
-streamer as pure functions; both repositories against an in-memory container — including
-streaming, cancellation and partial-answer persistence; and all six view models. See
-`docs/TESTING.md` *(Phase 6)* for the full strategy.
+The AI engine and search are pure functions, so those suites need no store, no actor and no
+async. Repositories run against a real in-memory `ModelContainer` rather than a fake — a fake
+would have passed happily while the real SwiftData code crashed. View models are driven
+through the real repositories, covering the whole reactive path including streaming,
+cancellation and partial-answer persistence.
+
+Every wait in an async test is bounded, so a stalled stream fails an assertion instead of
+hanging the run. [docs/TESTING.md](docs/TESTING.md) has the strategy and the traps that
+shaped it.
 
 ## Documentation
 
+**Start here**
+
 | Doc | Contents |
 |---|---|
-| `docs/PHASE_1_SUMMARY.md` | Foundation — what was built and the concepts behind it |
-| `docs/PHASE_2_SUMMARY.md` | Notes CRUD, SwiftData, the repository and reactive streams |
-| `docs/AI_ENGINE.md` | How the on-device assistant works; swapping in a real LLM |
-| `docs/PHASE_3_SUMMARY.md` | The AI engine, streaming, and cascade-deleted AI output |
-| `docs/PHASE_4_SUMMARY.md` | Grounded retrieval, real cancellation, chat persistence |
-| `docs/PHASE_5_SUMMARY.md` | Joining async streams, tag management, settings |
-| `docs/ARCHITECTURE.md` | Layer-by-layer architecture *(Phase 6)* |
-| `docs/TESTING.md` | Testing strategy *(Phase 6)* |
-| `docs/LEARNING_NOTES.md` | Every iOS/Swift concept used *(Phase 6)* |
-| `docs/INTERVIEW_NOTES.md` | Interview Q&A tailored to this app *(Phase 6)* |
-| `docs/ROADMAP.md` | What comes next *(Phase 6)* |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, reactivity without `@Query`, concurrency, the SwiftData→Core Data mapping |
+| [AI_ENGINE.md](docs/AI_ENGINE.md) | How each capability works on-device, and exactly how a real LLM would replace it |
+| [TESTING.md](docs/TESTING.md) | Strategy, bounded async waits, and the traps that shaped them |
+| [SCREENSHOTS.md](docs/SCREENSHOTS.md) | Every screen, and how to regenerate the set |
 
-## Screenshots
+**Learning material**
 
-_Added in `docs/SCREENSHOTS.md` once the notes and AI screens land._
+| Doc | Contents |
+|---|---|
+| [LEARNING_NOTES.md](docs/LEARNING_NOTES.md) | Every iOS/Swift concept used, and why it's there |
+| [INTERVIEW_NOTES.md](docs/INTERVIEW_NOTES.md) | Questions this codebase can answer concretely |
+| [ROADMAP.md](docs/ROADMAP.md) | What 1.1 would contain, and what's deliberately out of scope |
+| `docs/PHASE_1_SUMMARY.md` … `PHASE_6_SUMMARY.md` | The build, phase by phase, with the bugs found along the way |
+
+**Project**
+
+[CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) ·
+[SECURITY.md](SECURITY.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ## Roadmap
 
-See the phase table above; `docs/ROADMAP.md` (Phase 6) covers what would come after 1.0 —
-real LLM integration behind the existing protocol, share-sheet capture, widgets and
-Spotlight indexing.
+[docs/ROADMAP.md](docs/ROADMAP.md) covers what comes after 1.0 — a UI smoke test to close the
+one gap unit tests can't see, stale-output markers, predicate-backed search, richer retrieval
+via on-device embeddings, and a real LLM behind the existing protocol.
 
 ## License
 
-MIT — see [LICENSE](LICENSE) *(added in Phase 6)*.
+MIT — see [LICENSE](LICENSE).

@@ -7,11 +7,10 @@
 
 import Foundation
 
-// Grouped in one file because each of these is a single call against the
-// repository. They exist as named types so view models depend on an intent
-// ("create a note") rather than on the storage API, and so Phase 3 can extend
-// them — e.g. `DeleteNoteUseCase` will also drop the note's generated tasks —
-// without touching a single view model.
+// Grouped in one file because each of these is a single call against the repository.
+// They exist as named types so view models depend on an intent ("create a note") rather
+// than on the storage API, which leaves room to add behaviour behind the intent without
+// touching a single view model.
 
 @MainActor
 struct ObserveNotesUseCase {

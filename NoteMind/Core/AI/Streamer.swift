@@ -18,8 +18,8 @@ import Foundation
 /// the producing task through `onTermination`, so no work continues after a Stop.
 struct Streamer: Sendable {
 
-    /// Pause between chunks. Small enough that Summarize feels instant, large enough that
-    /// the Ask screen in Phase 4 reads as typing.
+    /// Pause between chunks. Callers pass this in through `AIRunOptions`; the default is
+    /// only used when a `Streamer` is built directly.
     var chunkDelay: Duration = .milliseconds(18)
 
     /// Words per emitted chunk.

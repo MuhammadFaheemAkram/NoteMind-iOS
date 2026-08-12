@@ -7,9 +7,9 @@
 
 import Foundation
 
-/// The domain representation of a note. Everything above the data layer — view
-/// models, use cases, and from Phase 3 the AI engine — works with this type, never
-/// with the `@Model` class, so persistence stays swappable and values stay `Sendable`.
+/// The domain representation of a note. Everything above the data layer — view models,
+/// use cases and the AI engine — works with this type, never with the `@Model` class, so
+/// persistence stays swappable and values stay `Sendable`.
 struct Note: Identifiable, Sendable, Equatable {
     let id: UUID
     var title: String

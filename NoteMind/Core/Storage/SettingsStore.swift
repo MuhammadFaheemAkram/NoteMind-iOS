@@ -26,13 +26,12 @@ final class SettingsStore {
         didSet { defaults.set(appearance.rawValue, forKey: Key.appearance) }
     }
 
-    /// Read by `SummarizeNoteUseCase` on every run. The picker for it lands in Phase 5;
-    /// the value exists now because the AI engine needs a point budget.
+    /// Read by `SummarizeNoteUseCase` on every run and set from Settings.
     var summaryLength: SummaryLength {
         didSet { defaults.set(summaryLength.rawValue, forKey: Key.summaryLength) }
     }
 
-    /// Read by `AskNoteUseCase` on every question. Picker lands in Phase 5.
+    /// Read by `AskNoteUseCase` on every question and set from Settings.
     var streamingSpeed: StreamingSpeed {
         didSet { defaults.set(streamingSpeed.rawValue, forKey: Key.streamingSpeed) }
     }

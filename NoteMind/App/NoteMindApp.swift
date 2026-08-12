@@ -24,13 +24,19 @@ struct NoteMindApp: App {
 
     /// The composition root lives for the lifetime of the app and is the single
     /// place dependencies are constructed.
-    @State private var environment: AppEnvironment? = NoteMindApp.isHostingTests ? nil : .live()
+    @State private var environment: AppEnvironment? = {
+        if isHostingTests { return nil }
+        // `-seedDemoLibrary` swaps in a throwaway store for regenerating the docs
+        // screenshots; in a release build it is always false.
+        return DemoLibrary.isRequested ? DemoLibrary.makeEnvironment() : .live()
+    }()
 
     var body: some Scene {
         WindowGroup {
             if let environment {
                 RootView()
                     .environment(environment)
+                    .task { await DemoLibrary.seedIfRequested(environment) }
             } else {
                 Color.clear
             }

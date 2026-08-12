@@ -1,0 +1,230 @@
+# Architecture
+
+NoteMind is a layered SwiftUI app with one hard rule: **dependencies point inward.** The
+domain layer knows nothing about SwiftUI, SwiftData, or the AI engine. Everything else
+depends on it.
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│ Feature                                                             │
+│   SwiftUI views  ──intents──▶  @Observable view models (@MainActor) │
+│                  ◀──read-only state──                               │
+└─────────────────────────────────────────────────────────────────────┘
+                    │ calls                    ▲ domain values
+                    ▼                          │
+┌─────────────────────────────────────────────────────────────────────┐
+│ Domain          UseCases · Repository protocols · Models            │
+│                 (no imports beyond Foundation)                      │
+└─────────────────────────────────────────────────────────────────────┘
+                    ▲ implemented by
+                    │
+┌─────────────────────────────────────────────────────────────────────┐
+│ Data            SwiftDataNoteRepository · SwiftDataAIRepository     │
+│                 Mappers: @Model ──▶ domain struct                   │
+└─────────────────────────────────────────────────────────────────────┘
+                    │ uses
+                    ▼
+┌─────────────────────────────────────────────────────────────────────┐
+│ Core            Persistence (SwiftData) · AI engine · Settings      │
+│                 Design system · Navigation · Common                 │
+└─────────────────────────────────────────────────────────────────────┘
+                    ▲ all wired together once by
+┌─────────────────────────────────────────────────────────────────────┐
+│ DI              AppEnvironment — the composition root               │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+## The layers
+
+### Domain
+
+Plain Swift. `Note`, `Tag`, `NoteSummary`, `GeneratedTask`, `ChatMessage` are `Sendable`
+structs; `NoteRepository` and `AIRepository` are protocols describing what the app needs
+from storage; use cases are small types naming one intent each.
+
+Nothing here imports SwiftUI or SwiftData. That is what makes the domain testable without a
+store and portable to a widget or a watch target.
+
+**Why use cases at all**, when most are one line? Because a view model's dependency list
+then reads as a list of things it can *do* (`summarizeNote`, `deleteTask`) rather than as a
+storage API, and because they are the seam where cross-cutting behaviour goes.
+`SummarizeNoteUseCase` reads the user's length preference so neither the view model nor the
+engine has to know the setting exists.
+
+### Data
+
+The only code that touches `ModelContext`. Two repositories, both `@MainActor`, both
+mapping `@Model` classes to domain structs at the boundary.
+
+**Why `@MainActor`?** `ModelContext` is not `Sendable` and belongs to the actor that created
+it. Both repositories drive `container.mainContext`, so pinning them to the main actor is
+what makes the whole thing provably safe under Swift 6 instead of requiring
+`nonisolated(unsafe)` escape hatches. For a local note library the reads are microseconds.
+If something genuinely expensive appeared — bulk import, full-text indexing — the answer is a
+`@ModelActor` background actor behind the same protocol, and nothing above the protocol
+changes.
+
+**Why separate `@Model` from the domain struct?** Three reasons: `@Model` classes aren't
+`Sendable`, so they can't cross to the background actor the AI engine runs on; they're bound
+to a context, so passing one around risks faults after that context goes away; and they
+couple the domain to the schema, so a column rename would ripple into every view model.
+
+### Core
+
+Infrastructure. SwiftData entities and the container factory, the AI engine, the settings
+store, the design system, navigation types, shared utilities.
+
+### Feature
+
+One folder per screen: a `@MainActor @Observable` view model and a near-stateless view. View
+models expose read-only state and take intents as methods. Views own navigation — a view
+model reports that it finished, it does not pop a screen.
+
+### DI
+
+`AppEnvironment` builds everything once. Constructor injection, protocol dependencies, no
+singletons, no service locator, no third-party container. It reaches views through
+Observation-based environment injection (`.environment(environment)` /
+`@Environment(AppEnvironment.self)`), which avoids writing an `EnvironmentKey` with a
+`defaultValue` — impossible to supply for a `@MainActor` type from a `nonisolated` static
+under Swift 6.
+
+## Reactivity without `@Query`
+
+The obvious way to show SwiftData in SwiftUI is `@Query` in the view. It's two lines, and it
+welds the view layer to the store: the filtering and deletion logic has to live in the view
+too, and none of it can be tested without SwiftUI.
+
+Instead, repositories expose `AsyncStream`s:
+
+```swift
+func observeNotes() -> AsyncStream<[Note]>
+func observeTasks(noteID: UUID?) -> AsyncStream<[GeneratedTask]>
+```
+
+Each repository keeps its live consumers' continuations, yields the current contents on
+subscribe, and re-yields after every write. `onTermination` removes a continuation when its
+consumer is cancelled, so nothing leaks. View models consume them in `for await` loops
+started from `.task {}`, which SwiftUI cancels when the view disappears.
+
+### The shared change broadcaster
+
+Two repositories write to the same `ModelContext`, and their data is linked: deleting a note
+cascades to its summary, tasks and conversation. If each repository only republished after
+its *own* writes, deleting a note through `NoteRepository` would leave `AIRepository`
+publishing rows that no longer exist.
+
+`StoreChangeBroadcaster` is one shared signal. Any write wakes every listener; each
+repository re-reads its own slice and republishes. Deliberately coarse — at this scale the
+re-read costs microseconds, and precision would buy nothing but bookkeeping.
+
+### When *not* to observe
+
+The Ask transcript is the one list that isn't reactive, and the reason is a real bug
+avoided. The in-flight answer lives in `streamingText` until it completes, so a reactive
+transcript would clear the draft and receive the persisted turn as two separate updates —
+one frame showing neither, which reads as a flicker. `AskNoteViewModel` loads history once
+and appends locally, making it a single atomic update. That's safe *specifically* because
+nothing else in the app writes chat turns.
+
+## Concurrency
+
+Swift 6 language mode, `SWIFT_STRICT_CONCURRENCY = complete`, and
+`SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated` so isolation is stated rather than inferred.
+
+- **UI-facing types are `@MainActor`**: view models, repositories, the settings store, the
+  router, the composition root.
+- **Values that cross boundaries are `Sendable`**: every domain model, `AppError`,
+  `AICapability`, `AIRunOptions`, `AppClock`.
+- **The AI engine is `nonisolated`.** `FakeAIService` is a stateless `Sendable` struct
+  taking a `Sendable` `Note`, so the NaturalLanguage analysis runs off the main actor and
+  only finished text comes back to be stored.
+
+### Cancellation
+
+One chain, used everywhere:
+
+```
+view disappears / Stop tapped
+  → Task.cancel()
+    → for await returns nil, stream terminates
+      → AsyncStream.onTermination fires
+        → producing task cancelled → Task.sleep throws → loop exits
+```
+
+Cancellation is cooperative, so the statements *after* the loop still run — which is how a
+stopped answer commits the partial text it had already streamed, with no special-casing.
+
+## Navigation
+
+`Route` (push destinations) and `SheetRoute` (modal destinations) are separate enums,
+because presenting and pushing are different operations. Each tab owns a `Router` and its
+own `NavigationStack`, so tab histories stay independent.
+
+Routes carry IDs, never model objects, so a route stays valid across a reload and could be
+persisted or deep-linked. One `navigationDestination(for: Route.self)` maps a route to a
+screen, which is also where view models are constructed — the deepest point that still has
+the environment before the destination's `@State` initialises.
+
+## The AI boundary
+
+`AIService` is one protocol with one method returning `AsyncStream<String>`. Everything —
+even results known instantly — is delivered as a stream, because that is the shape a real
+model has, so the UI, repository and tests are already written against the interface they
+would keep.
+
+Swapping `FakeAIService` for a networked implementation is one line in `AppEnvironment`.
+`docs/AI_ENGINE.md` covers the engine's algorithms and the full swap path, including why an
+API key must never ship in a client.
+
+## Error handling
+
+`AppError` is the single user-facing error type; every layer maps into it. Screens model
+their states explicitly — including the ones that are easy to forget, like
+`NoteDetailState.missing` for a note deleted while its detail screen is open.
+
+An AI failure sets a separate `aiErrorMessage` rather than the screen's `state`, because a
+failed summary shouldn't replace a perfectly good note with an error screen.
+
+## SwiftData → Core Data
+
+SwiftData is a Swift-native layer over the same Core Data stack, so the mapping is direct:
+
+| SwiftData | Core Data |
+|---|---|
+| `@Model` class | `NSManagedObject` subclass + entity description |
+| `ModelContainer` | `NSPersistentContainer` |
+| `ModelContext` | `NSManagedObjectContext` |
+| `@Query` | `NSFetchRequest` + `NSSortDescriptor`, via a fetched-results controller |
+| `FetchDescriptor` + `#Predicate` | `NSFetchRequest` + `NSPredicate` |
+| `@Relationship(deleteRule:)` | Relationship delete rule |
+| `context.save()` | `context.save()` |
+
+Because the app depends only on the repository protocols, replacing the SwiftData
+implementation with a Core Data one would not change a single view or view model.
+
+## Folder structure
+
+```
+NoteMind/
+├── App/          NoteMindApp, RootView, DemoLibrary (DEBUG only)
+├── Core/
+│   ├── AI/           AIService, FakeAIService, Summarizer, TaskExtractor, NoteQA, Streamer
+│   ├── Common/       AppError, AppClock, String/Date extensions
+│   ├── DesignSystem/ Theme + components
+│   ├── Navigation/   Route, SheetRoute, AppTab, Router
+│   ├── Persistence/  PersistenceController, @Model types, StoreChangeBroadcaster
+│   └── Storage/      SettingsStore
+├── Data/
+│   ├── Mapper/       Entity → domain
+│   └── Repository/   SwiftDataNoteRepository, SwiftDataAIRepository
+├── DI/           AppEnvironment
+├── Domain/
+│   ├── Model/        Note, Tag, NoteSummary, GeneratedTask, ChatMessage, preferences
+│   ├── Repository/   NoteRepository, AIRepository
+│   └── UseCase/      One type per intent
+└── Feature/      NotesList, NoteEditor, NoteDetail, AskNote, Tasks, Tags, Settings
+```
+
+The Xcode project uses a file-system synchronized group, so folders appear and compile as
+soon as they exist on disk — there is no `project.pbxproj` edit per file.
