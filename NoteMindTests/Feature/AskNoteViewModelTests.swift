@@ -175,7 +175,7 @@ struct AskNoteViewModelTests {
         await waitUntil { !viewModel.isStreaming }
     }
 
-    @Test("A question the note doesn't cover gets the not-found answer")
+    @Test("A question the note doesn't cover gets the not-found answer", .enabled(if: LanguageAssets.areInstalled))
     func unansweredQuestion() async throws {
         let (notes, ai, settings) = try makeStack()
         let note = try notes.createNote(title: "Sprint planning", body: body, tagIDs: [])

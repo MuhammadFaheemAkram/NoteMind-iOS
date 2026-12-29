@@ -46,7 +46,7 @@ struct ChatRepositoryTests {
         #expect(result.text.localizedStandardContains("editor"))
     }
 
-    @Test("A question the note doesn't cover streams the not-found message")
+    @Test("A question the note doesn't cover streams the not-found message", .enabled(if: LanguageAssets.areInstalled))
     func unansweredQuestionStreamsNotFound() async throws {
         let (notes, ai) = try TestFactory.makeAIStack()
         let note = try makeNote(notes)

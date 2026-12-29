@@ -89,12 +89,12 @@ struct NoteQATests {
 
     // MARK: - Not found
 
-    @Test("A question the note doesn't cover says so instead of guessing")
+    @Test("A question the note doesn't cover says so instead of guessing", .enabled(if: LanguageAssets.areInstalled))
     func saysWhenNothingMatches() {
         #expect(qa.answer(to: "What is our Kubernetes cluster budget?", in: note) == NoteQA.notFoundMessage)
     }
 
-    @Test("A question with no content words can't be answered")
+    @Test("A question with no content words can't be answered", .enabled(if: LanguageAssets.areInstalled))
     func handlesContentlessQuestion() {
         #expect(qa.answer(to: "What is it?", in: note) == NoteQA.notFoundMessage)
         #expect(qa.answer(to: "?", in: note) == NoteQA.notFoundMessage)

@@ -72,7 +72,7 @@ struct TaskExtractorTests {
 
     // MARK: - Imperative detection
 
-    @Test("An imperative sentence is a task")
+    @Test("An imperative sentence is a task", .enabled(if: LanguageAssets.areInstalled))
     func extractsImperatives() {
         #expect(extractor.extractTasks(from: "Ship the editor this week.") == ["Ship the editor this week"])
     }
@@ -112,7 +112,7 @@ struct TaskExtractorTests {
         #expect(extractor.extractTasks(from: body).isEmpty)
     }
 
-    @Test("Plain bullets still have to look actionable")
+    @Test("Plain bullets still have to look actionable", .enabled(if: LanguageAssets.areInstalled))
     func plainBulletsNeedActionability() {
         let body = """
         - Attendance was good
@@ -147,7 +147,7 @@ struct TaskExtractorTests {
 
     // MARK: - Mixed input
 
-    @Test("A realistic note yields only its action items, in order")
+    @Test("A realistic note yields only its action items, in order", .enabled(if: LanguageAssets.areInstalled))
     func extractsFromRealisticNote() {
         let body = """
         Sprint planning notes.
