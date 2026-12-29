@@ -1,6 +1,6 @@
 # Testing
 
-195 tests, Swift Testing, running in about a second. This document covers what's tested,
+248 tests, Swift Testing, running in a few seconds. This document covers what's tested,
 how, and — more usefully — the traps that shaped the approach.
 
 ```bash
@@ -28,6 +28,15 @@ xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhon
 | `Feature/AskNoteViewModelTests` | Transcript, streaming, Stop | In-memory |
 | `Feature/TasksViewModelTests` | Grouping, progress, toggle, delete | In-memory |
 | `Feature/TagManagerViewModelTests` | Usage counts, rename, delete | In-memory |
+| `AI/SwitchingAIServiceTests` | Who answers, and when the device takes over | No |
+| `Remote/ContractTests` | Every recorded stream, error and request of the server | No |
+| `Remote/NoteMindAPITests` | One shared refresh, Stop, time limits | No |
+| `Remote/ServerConfigTests` | The address of the server | No |
+| `Data/LoginStoreTests` | Login, log out, a new installation, the Keychain | No |
+| `Data/RealAIRepositoryTests` | What is saved when an answer breaks or is stopped | In-memory |
+| `Data/StoreMigrationTests` | Opening a store from version 1.0 | On disk |
+| `Feature/RealAIViewModelTests` | Try again, the way out to the device, notices | In-memory |
+| `Feature/LoginViewModelTests` | Mistakes in the form, errors of the server | No |
 
 ## Principles
 
@@ -51,6 +60,13 @@ in microseconds, and it's a large part of why the whole suite finishes in about 
 It also makes the strongest assertions possible. `NoteQATests` asserts that every answer is
 *exactly* some of the note's own sentences joined together — the anti-fabrication guarantee,
 enforced by a test rather than a promise.
+
+### Play the real server, never call it
+
+`NoteMindTests/Contract/` has what the server really sends and expects, recorded by its own
+tests. The files are copies from the repository of the server: never edit one to make a test
+pass. `StubServer` plays them through a custom `URLProtocol`, cut at every byte, and says what
+the app sent and whether it closed the connection.
 
 ### Every wait must be bounded
 
@@ -130,6 +146,17 @@ hold its container. This crashed every SwiftData test until it was found by read
 **The host app's `@main` runs during unit tests.** `NoteMindApp` detects the test
 environment and builds nothing, so the suite doesn't open the real on-disk store or add a
 second `ModelContainer` to the process.
+
+**The simulators of iOS 27 have no word analysis.** `NLTagger` calls every word "OtherWord"
+there, because Apple's language files are missing. Real devices and older simulators have them.
+Seven tests of the engine on the device need them and are skipped without them
+(`LanguageAssets`). Their expected values didn't change.
+
+**`URLSession` holds back the first bytes** of an answer without a content type. `StubServer`
+always sends one, or a stream that stays open would never deliver.
+
+**Unit tests can't see a login screen that comes up behind an open sheet.** All tests were
+green. It was found in the simulator, by ending the login while Ask was open.
 
 **Unit tests can't catch a view that forgets to call `start()`.** `TasksViewModel` was fully
 covered while `TasksView` sat on "Loading tasks…" forever, because the tests call `start()`

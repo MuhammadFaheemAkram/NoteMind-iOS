@@ -36,36 +36,46 @@ struct AIActionBar: View {
     /// Which action is mid-flight, if any. Only one runs at a time.
     var runningAction: Action?
     var disabledActions: Set<Action> = []
+    /// The real AI can take half a minute, so a run needs a way out.
+    var onStop: (() -> Void)?
     let perform: (Action) -> Void
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Theme.Spacing.sm) {
-                ForEach([Action.summarize, .extractTasks, .ask], id: \.self) { action in
-                    NMButton(
-                        title: action.title,
-                        systemImage: action.symbolName,
-                        style: .ai,
-                        isLoading: runningAction == action
-                    ) {
-                        perform(action)
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            ScrollView(.horizontal) {
+                HStack(spacing: Theme.Spacing.sm) {
+                    ForEach([Action.summarize, .extractTasks, .ask], id: \.self) { action in
+                        NMButton(
+                            title: action.title,
+                            systemImage: action.symbolName,
+                            style: .ai,
+                            isLoading: runningAction == action
+                        ) {
+                            perform(action)
+                        }
+                        // Anything running blocks the rest — two engine runs writing the same
+                        // note at once would race.
+                        .disabled(disabledActions.contains(action) || (runningAction != nil && runningAction != action))
+                        .opacity(disabledActions.contains(action) ? 0.45 : 1)
                     }
-                    // Anything running blocks the rest — two engine runs writing the same
-                    // note at once would race.
-                    .disabled(disabledActions.contains(action) || (runningAction != nil && runningAction != action))
-                    .opacity(disabledActions.contains(action) ? 0.45 : 1)
                 }
+                .padding(.vertical, Theme.Spacing.xxs)
             }
-            .padding(.vertical, Theme.Spacing.xxs)
+            .scrollIndicators(.hidden)
+
+            // On its own line: in the row it would appear under the finger that just tapped,
+            // and a double tap would start a run and stop it.
+            if runningAction != nil, let onStop {
+                NMButton(title: "Stop", systemImage: "stop.fill", style: .destructive, action: onStop)
+            }
         }
-        .scrollIndicators(.hidden)
     }
 }
 
 #Preview {
     VStack(spacing: Theme.Spacing.lg) {
         AIActionBar { _ in }
-        AIActionBar(runningAction: .summarize) { _ in }
+        AIActionBar(runningAction: .summarize, onStop: {}) { _ in }
         AIActionBar(disabledActions: [.ask]) { _ in }
     }
     .padding()

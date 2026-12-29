@@ -1,0 +1,9 @@
+{
+  "status": 409,
+  "headers": {},
+  "body": {
+    "detail": "An account can have 1,000 notes.",
+    "code": "TOO_MANY_NOTES",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

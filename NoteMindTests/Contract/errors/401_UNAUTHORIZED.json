@@ -1,0 +1,9 @@
+{
+  "status": 401,
+  "headers": {},
+  "body": {
+    "detail": "The access token is not valid any more.",
+    "code": "UNAUTHORIZED",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

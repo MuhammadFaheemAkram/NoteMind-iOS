@@ -65,7 +65,7 @@ struct AskNoteViewModelTests {
     func restoresHistory() async throws {
         let (notes, ai, settings) = try makeStack()
         let note = try notes.createNote(title: "Sprint planning", body: body, tagIDs: [])
-        for await _ in ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero) {}
+        for try await _ in ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero) {}
 
         let viewModel = makeViewModel(noteID: note.id, notes: notes, ai: ai, settings: settings)
         viewModel.start()

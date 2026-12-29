@@ -1,0 +1,9 @@
+{
+  "status": 502,
+  "headers": {},
+  "body": {
+    "detail": "The AI could not answer. Please try again.",
+    "code": "AI_BAD_ANSWER",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

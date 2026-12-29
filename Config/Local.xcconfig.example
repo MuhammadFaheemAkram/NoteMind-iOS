@@ -1,0 +1,9 @@
+// Copy this file to Local.xcconfig and put in your own address.
+//
+// Two slashes start a comment in this kind of file, also inside an address. The empty $()
+// between them prevents that.
+
+NOTEMIND_SERVER_URL = https:/$()/example.com/notemind
+
+// A server on your own computer, for the simulator. Plain http works only in a debug build.
+// NOTEMIND_SERVER_URL = http:/$()/127.0.0.1:8018

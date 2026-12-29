@@ -49,7 +49,7 @@ struct SummaryPanel: View {
                         }
                     }
                 }
-                Text("Generated \(summary.generatedAt.relativeDescription()) on this device")
+                Text("Generated \(summary.generatedAt.relativeDescription()) \(summary.source.engine == .server ? "by the real AI" : "on this device")")
                     .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Palette.secondaryText)
             } else {

@@ -13,8 +13,9 @@ cd NoteMind
 open NoteMind.xcodeproj
 ```
 
-There is nothing else to install — no package resolution, no API keys, no configuration.
-The app has zero third-party dependencies and no network layer.
+There is nothing else to install — no package resolution and no API keys. The app has zero
+third-party dependencies. Without a server address it has no login and answers on the device;
+the README says how to add one. Never commit `Config/Local.xcconfig`.
 
 Build and test from the command line the same way CI does:
 
@@ -48,6 +49,9 @@ Swift Testing, with `@Test("a readable sentence")` names. New behaviour needs a 
 - **Pure logic** (the AI engine, search) gets plain tests with no store and no actor.
 - **Repositories** get tested against a real in-memory `ModelContainer`, not a fake.
 - **View models** get driven through the real repositories.
+- **No test uses the network.** `StubServer` plays the answers, and the files in
+  `NoteMindTests/Contract/` are recorded from the real server. They are copies: never edit one
+  to make a test pass.
 - **Every wait must be bounded.** Use `waitUntil { … }` from `NoteMindTests/Support/`
   rather than an unbounded `await`. A stalled stream should fail an assertion, not hang the
   suite. Wait on the value you are asserting, not a proxy for it.

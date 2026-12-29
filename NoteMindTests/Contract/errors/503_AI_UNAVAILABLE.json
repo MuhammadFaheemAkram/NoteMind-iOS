@@ -1,0 +1,9 @@
+{
+  "status": 503,
+  "headers": {},
+  "body": {
+    "detail": "The AI is not set up on this server.",
+    "code": "AI_UNAVAILABLE",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

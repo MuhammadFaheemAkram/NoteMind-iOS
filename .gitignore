@@ -48,3 +48,6 @@ fastlane/test_output
 
 # Local tooling config
 .claude/settings.local.json
+
+# The address of your own server
+Config/Local.xcconfig

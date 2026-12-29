@@ -1,0 +1,16 @@
+{
+  "status": 422,
+  "headers": {},
+  "body": {
+    "detail": "Some fields are invalid.",
+    "code": "VALIDATION_ERROR",
+    "errors": [
+      {
+        "field": "written_on",
+        "location": "body",
+        "message": "Field required"
+      }
+    ],
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

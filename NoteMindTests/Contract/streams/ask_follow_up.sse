@@ -1,0 +1,8 @@
+data: {"sources": [{"local_id": "81bc", "title": "Laptop", "snippet": "Nayi battery service centre se 32,000 ki hai, 6 months warranty. Online 24,000 ki, lekin warranty nahi.", "project": null, "n": 1}, {"local_id": "7f3a", "title": "Client call", "snippet": "Login ke liye OTP use karenge, password (پاس ورڈ) nahi. Friday tak API ready karni hai. Logo Bilal se lena hai.", "project": null, "n": 2}]}
+
+data: {"delta": "Online 24,000 ki hai, "}
+
+data: {"delta": "lekin warranty nahi [1]."}
+
+data: {"done": true, "id": "0b6f1c1e-7d0c-4a52-9a53-5d1f0c1f2a77"}
+

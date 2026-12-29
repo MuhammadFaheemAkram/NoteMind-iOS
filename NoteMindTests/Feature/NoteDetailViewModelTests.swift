@@ -27,7 +27,7 @@ struct NoteDetailViewModelTests {
             observeSummary: ObserveSummaryUseCase(repository: ai),
             observeTasks: ObserveTasksUseCase(repository: ai),
             summarizeNote: SummarizeNoteUseCase(repository: ai, settings: settings),
-            extractTasks: ExtractTasksUseCase(repository: ai),
+            extractTasks: ExtractTasksUseCase(repository: ai, settings: settings),
             toggleTask: ToggleTaskUseCase(repository: ai)
         )
     }

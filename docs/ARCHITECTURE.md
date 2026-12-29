@@ -20,12 +20,13 @@ depends on it.
                     │
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Data            SwiftDataNoteRepository · SwiftDataAIRepository     │
+│                 ServerAccountRepository · NoteMindAPI · LoginStore  │
 │                 Mappers: @Model ──▶ domain struct                   │
 └─────────────────────────────────────────────────────────────────────┘
                     │ uses
                     ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Core            Persistence (SwiftData) · AI engine · Settings      │
+│ Core            Persistence (SwiftData) · AI engines · Settings     │
 │                 Design system · Navigation · Common                 │
 └─────────────────────────────────────────────────────────────────────┘
                     ▲ all wired together once by
@@ -153,7 +154,9 @@ view disappears / Stop tapped
 ```
 
 Cancellation is cooperative, so the statements *after* the loop still run — which is how a
-stopped answer commits the partial text it had already streamed, with no special-casing.
+stopped answer commits the partial text it had already streamed. It is also a trap: a cancelled
+loop ends without an error, so anything that must be complete, like a summary, calls
+`Task.checkCancellation()` before it is saved.
 
 ## Navigation
 
@@ -168,14 +171,26 @@ the environment before the destination's `@State` initialises.
 
 ## The AI boundary
 
-`AIService` is one protocol with one method returning `AsyncStream<String>`. Everything —
-even results known instantly — is delivered as a stream, because that is the shape a real
-model has, so the UI, repository and tests are already written against the interface they
-would keep.
+`AIService` is one protocol with one method returning a stream that can fail. Three types
+conform to it: `FakeAIService` answers on the device, `RemoteAIService` asks the NoteMind
+server, and `SwitchingAIService` holds both and picks one. Above it only the choice of the user
+is known (`AIEngine`), and each piece of an answer says who gave it (`AnswerSource`).
 
-Swapping `FakeAIService` for a networked implementation is one line in `AppEnvironment`.
-`docs/AI_ENGINE.md` covers the engine's algorithms and the full swap path, including why an
-API key must never ship in a client.
+`docs/AI_ENGINE.md` covers the algorithms, the stream of the server, the rules for the fallback,
+and why an API key must never ship in a client.
+
+## Login
+
+`LoginStore` is the one place that knows who is logged in: the tokens in the Keychain, the name
+and email in `UserDefaults`. It is `@Observable`, so `RootView` shows the login screen from its
+state and nobody has to navigate. A build without a server address has the state `noServer` and
+no login at all.
+
+When the *server* ends a login, there can be an unsaved note on the screen. So the app stays
+alive behind the login screen, and is there again when the same user is back. An open sheet
+closes, because it would lie above the login screen.
+
+`NoteMindAPI` is an `actor`, because all requests share one refresh of the tokens.
 
 ## Error handling
 
@@ -183,8 +198,11 @@ API key must never ship in a client.
 their states explicitly — including the ones that are easy to forget, like
 `NoteDetailState.missing` for a note deleted while its detail screen is open.
 
-An AI failure sets a separate `aiErrorMessage` rather than the screen's `state`, because a
-failed summary shouldn't replace a perfectly good note with an error screen.
+An AI failure sets a separate `aiFailure` rather than the screen's `state`, because a failed
+summary shouldn't replace a perfectly good note with an error screen. It also says whether
+trying again makes sense, and whether the device can answer instead.
+
+`ServerError` turns the codes of the server into words, and decides when the device takes over.
 
 ## SwiftData → Core Data
 

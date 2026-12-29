@@ -1,0 +1,16 @@
+{
+  "tasks": [
+    {
+      "title": "API ready karni hai",
+      "quote": "Friday tak API ready karni hai",
+      "due_text": "Friday tak",
+      "due_date": "2027-03-05"
+    },
+    {
+      "title": "Bilal se logo lena",
+      "quote": "Logo Bilal se lena hai",
+      "due_text": null,
+      "due_date": null
+    }
+  ]
+}

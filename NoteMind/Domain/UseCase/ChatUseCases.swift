@@ -18,15 +18,22 @@ struct AskNoteUseCase {
     }
 
     /// Returns the stream rather than the answer: the caller renders chunks as they land
-    /// and cancels by cancelling its own task. Reads the streaming-speed preference here so
-    /// neither the view model nor the engine has to know the setting exists.
-    func callAsFunction(note: Note, question: String) -> AsyncStream<String> {
+    /// and cancels by cancelling its own task. Reads the preferences here so neither the view
+    /// model nor the engine has to know the settings exist.
+    /// - Parameter engine: overrides the setting for this one question.
+    func callAsFunction(note: Note, question: String, engine: AIEngine? = nil) -> AIStream {
         repository.ask(
             note: note,
             question: question,
-            chunkDelay: settings.streamingSpeed.chunkDelay
+            options: AIRunOptions(
+                chunkDelay: settings.streamingSpeed.chunkDelay,
+                engine: engine ?? settings.aiEngine
+            )
         )
     }
+
+    /// Who will be asked, so the screen can say where the text goes before it goes there.
+    var chosenEngine: AIEngine { settings.aiEngine }
 }
 
 @MainActor

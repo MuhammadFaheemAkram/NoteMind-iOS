@@ -1,0 +1,9 @@
+{
+  "status": 500,
+  "headers": {},
+  "body": {
+    "detail": "Something went wrong on our side. Please try again later.",
+    "code": "INTERNAL_ERROR",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

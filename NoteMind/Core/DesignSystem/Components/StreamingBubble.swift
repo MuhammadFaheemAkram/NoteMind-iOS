@@ -13,13 +13,11 @@ struct StreamingBubble: View {
     let role: ChatMessage.Role
     let text: String
 
-    /// While true, a caret blinks after the text and the attribution is withheld until the
-    /// answer is complete.
+    /// While true, a caret blinks after the text.
     var isStreaming: Bool = false
 
-    /// Whether the text came from the note. False for the assistant's own fallback
-    /// messages, which must not claim to be quoting anything.
-    var isGrounded: Bool = true
+    /// Who answered, or what is wrong with the answer. Shown under a finished one.
+    var caption: String?
 
     private var isAssistant: Bool { role == .assistant }
 
@@ -41,8 +39,8 @@ struct StreamingBubble: View {
                 .foregroundStyle(isAssistant ? Theme.Palette.primaryText : .white)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if isAssistant && isGrounded && !isStreaming && !text.isEmpty {
-                    Text("Grounded in this note · on-device")
+                if let caption, isAssistant, !isStreaming, !text.isEmpty {
+                    Text(caption)
                         .font(Theme.Typography.caption)
                         .foregroundStyle(Theme.Palette.secondaryText)
                 }
@@ -59,7 +57,7 @@ struct StreamingBubble: View {
         .animation(Theme.Motion.streaming, value: text)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(isAssistant ? "Assistant" : "You")
-        .accessibilityValue(text)
+        .accessibilityValue([text, isStreaming ? nil : caption].compactMap { $0 }.joined(separator: ". "))
     }
 }
 
@@ -67,8 +65,8 @@ struct StreamingBubble: View {
     ScrollView {
         VStack(spacing: Theme.Spacing.md) {
             StreamingBubble(role: .user, text: "When does the editor ship?")
-            StreamingBubble(role: .assistant, text: "We agreed to ship the editor this week.")
-            StreamingBubble(role: .assistant, text: NoteQA.notFoundMessage, isGrounded: false)
+            StreamingBubble(role: .assistant, text: "We agreed to ship the editor this week.", caption: "Answered by the real AI")
+            StreamingBubble(role: .assistant, text: NoteQA.notFoundMessage)
             StreamingBubble(role: .assistant, text: "We agreed to ship", isStreaming: true)
             StreamingBubble(role: .assistant, text: "", isStreaming: true)
         }

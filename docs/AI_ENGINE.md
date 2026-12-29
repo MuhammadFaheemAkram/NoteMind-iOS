@@ -1,10 +1,10 @@
 # The NoteMind AI Engine
 
-NoteMind's assistant runs **entirely on the device**. There is no network call anywhere in
-the app, no account, and no API key. This document explains what the assistant actually
-does, why it is built the way it is, and exactly how a real LLM would take its place.
+NoteMind has two engines behind one protocol: one **on the device**, and the **real AI**, a
+language model behind the NoteMind server. The first part of this document is about the engine
+on the device, the second about [the real AI](#the-real-ai) and who answers when.
 
-> **The honest summary.** This is not a language model. It is a rule-based and statistical
+> **The honest summary.** The engine on the device is not a language model. It is a rule-based and statistical
 > text analyser built on Apple's first-party **NaturalLanguage** framework. It can rank a
 > note's sentences and spot its action items. It cannot reason, paraphrase, or answer
 > anything the note does not already contain — and it is designed so that it *can't*
@@ -12,13 +12,14 @@ does, why it is built the way it is, and exactly how a real LLM would take its p
 
 ---
 
-## Why simulate instead of integrating?
+## Why an engine on the device?
 
-Three reasons, in order of importance:
+It came first, and it stayed as the default and as the fallback. The reasons, in order of
+importance:
 
 1. **An API key cannot ship in a client.** Anything embedded in an app bundle is readable
-   by anyone who downloads it — obfuscation only changes how long it takes. A real
-   integration needs a backend that holds the key, which is a different project.
+   by anyone who downloads it — obfuscation only changes how long it takes. The real
+   AI needs a backend that holds the key, and that is its own project now.
 2. **The interesting engineering is on this side of the boundary.** Streaming, cancellation,
    state modelling, persistence and testability are the same whether the tokens come from a
    model or a local function — and they are what the app is demonstrating.
@@ -75,16 +76,24 @@ enum AICapability: Sendable, Equatable {
 
 struct AIRunOptions: Sendable, Equatable {
     var chunkDelay: Duration = .zero
+    var engine: AIEngine = .onDevice
 }
 
+struct AIPiece: Sendable, Equatable {
+    let text: String
+    let source: AnswerSource     // who gave it, and why the device answered if it did
+}
+
+typealias AIStream = AsyncThrowingStream<AIPiece, any Error>
+
 protocol AIService: Sendable {
-    func run(_ capability: AICapability, on note: Note, options: AIRunOptions) -> AsyncStream<String>
+    func run(_ capability: AICapability, on note: Note, options: AIRunOptions) -> AIStream
 }
 ```
 
-Every capability returns `AsyncStream<String>`, even the ones whose result is known
-instantly. That is deliberate: it is the shape a real streaming model has, so the UI, the
-repository and the tests are already written against the interface they would keep.
+Every capability returns a stream, even the ones whose result is known instantly, because that
+is the shape a real model has. The stream can fail: a network breaks in the middle, and half an
+answer must never look like a whole one.
 
 The split between capability and options is deliberate too: **capability parameters
 describe the answer, options describe the transport.** `summarize` carries its own point
@@ -211,7 +220,8 @@ own messages, so the app never claims to be quoting something it isn't.
 **Conversations persist.** Each turn is a `ChatTurnEntity` cascade-deleted with its note.
 The question is written before the first chunk streams, so a stopped answer still leaves a
 coherent transcript — and whatever text arrived before the Stop is recorded as the
-assistant's turn, because that is what the user actually saw.
+assistant's turn, because that is what the user actually saw. When the answer *breaks*, the
+question is taken out again: the screen keeps both and offers another try.
 
 ---
 
@@ -221,7 +231,7 @@ assistant's turn, because that is what the user actually saw.
 pause between each.
 
 ```swift
-AsyncStream { continuation in
+AsyncThrowingStream { continuation in
     let task = Task {
         for chunk in chunks {
             guard !Task.isCancelled else { break }
@@ -269,78 +279,74 @@ repository, each re-reads its own slice and republishes. Without it, deleting a 
 
 ---
 
-## Swapping in a real LLM
+## The real AI
 
-The engine boundary is one protocol with one method, so the work is contained.
+`RemoteAIService` is the second `AIService`. It sends the text of the note to the NoteMind
+server and reads the answer as server-sent events:
 
-### 1. Write a new `AIService`
-
-```swift
-struct RemoteAIService: AIService {
-    let client: LLMClient          // your backend, not a model vendor
-
-    func run(_ capability: AICapability, on note: Note) -> AsyncStream<String> {
-        AsyncStream { continuation in
-            let task = Task {
-                do {
-                    for try await token in client.stream(prompt: prompt(for: capability, note: note)) {
-                        continuation.yield(token)
-                    }
-                } catch {
-                    // Surface as a terminal state your repository can distinguish.
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }   // still the whole story
-        }
-    }
-}
+```
+data: {"delta": "Launch 24 March"}
+data: {"delta": " ko hoga."}
+data: {"done": true}
 ```
 
-### 2. Change one line
+`summarize` and `extractTasks` keep the line contract: the server emits one item per line, so
+the repository needs no second path.
 
-```swift
-// AppEnvironment.init
-aiService: any AIService = FakeAIService()   // → RemoteAIService(client: …)
-```
+### Reading the stream
 
-No view, view model, use case or repository changes. That is the entire point of the
-boundary.
+- **Only `done` is a good end.** A stream that just stops is an error, however good the text
+  before it looks.
+- **Own line reader.** `URLSession.AsyncBytes.lines` also splits at U+2028 and U+0085, which may
+  stand inside an answer. `EventLineReader` splits at the byte `\n` only, so a letter that the
+  network cuts in half is no problem either.
+- **15 seconds to start, then 60 seconds of silence.** A server that doesn't start to answer
+  counts as no connection.
+- **Stop closes the connection**, and then the server stops the model. It is the same
+  `onTermination` chain as above.
+- **Limits.** The server takes 20,000 characters for a note and 500 for a question. It counts
+  Unicode code points, so the app counts `unicodeScalars` and not `Character`s.
 
-### 3. Decide how structure comes back
+### Who answers
 
-`summarize` and `extractTasks` are line-oriented today. With a real model you have two
-options: keep the line contract and instruct the model to emit one item per line, or move
-to structured output (JSON / tool calls) and give `AIService` a second, non-streaming
-method for the structured capabilities. The second is more robust; the first requires no
-interface change.
+`SwitchingAIService` picks. The choice is in Settings, and the device is the default.
 
-### 4. Handle what a local engine never had
+| What happens | Who answers |
+|---|---|
+| No connection, no AI today, or the text is too long | The device, and the answer says why |
+| The AI is busy, or its answer breaks | Nobody: the user chooses "Try again" or the device |
+| Something breaks after the first words | Never the device by itself, because that would mix two answers |
 
-- **Failure.** Networks time out and models refuse. `AppError.ai` already exists and the UI
-  already renders it, but the repository would need to distinguish an empty result from a
-  failed one.
-- **Latency.** The artificial delay comes out; real latency goes in. The loading states are
-  already there.
-- **Cost and rate limits.** Debounce or explicitly gate the AI actions.
-- **Privacy.** The note text leaves the device. That is a user-facing change and belongs in
-  the UI, not just the changelog.
+### Cancelled is not finished
 
-### 5. Never ship the key
+When the task that reads a stream is cancelled, `for try await` ends *without an error*. For
+Ask that is right, because the user saw the text and chose to stop. For a summary it would save
+half of one, so the repository calls `Task.checkCancellation()` before it saves.
 
-The client must talk to **your** backend, and the backend holds the provider credential.
-Concretely:
+### Ticked tasks
 
-- No API key in `Info.plist`, in source, in an `.xcconfig`, or in the asset catalogue. All
-  of it ships inside the `.ipa` and all of it is extractable.
+The engine on the device always words a task the same way, so the repository can match old and
+new tasks by their text. The real AI words them differently every time. So its run never removes
+a ticked task. Matching by the quote from the note comes with the next phase.
+
+### Login
+
+`NoteMindAPI` adds the access token to each request. When the server refuses it, one shared
+request gets a new pair, because a refresh token works only once: two refreshes at the same time
+would end the login. A refresh that fails without an answer from the server ends nothing.
+
+### Never ship the key
+
+The app talks to **our** server, and the server holds the key of the model:
+
+- No API key in `Info.plist`, in source, in an `.xcconfig`, or in the asset catalogue. All of it
+  ships inside the `.ipa` and all of it is extractable. (`Config/Local.xcconfig` only has the
+  address of the server, which is not a secret.)
 - Obfuscation is not a mitigation. It raises the effort from seconds to minutes.
 - A leaked key is billed to you and revoked by you — and revoking it breaks every installed
   copy of the app until users update.
-- The backend is also where rate limiting, abuse controls, prompt versioning and audit
-  logging belong. None of those can live in a client you do not control.
-
-If you need per-user limits without a full backend, a thin proxy — authenticate the user,
-attach the provider key server-side, forward the stream — is the minimum viable version.
+- Limits per user, prompts and the choice of the model are on the server, where they can change
+  without a new version of the app.
 
 ---
 

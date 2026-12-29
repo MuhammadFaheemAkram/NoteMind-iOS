@@ -1,0 +1,9 @@
+{
+  "status": 503,
+  "headers": {},
+  "body": {
+    "detail": "Please try again in a moment.",
+    "code": "UNAVAILABLE",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

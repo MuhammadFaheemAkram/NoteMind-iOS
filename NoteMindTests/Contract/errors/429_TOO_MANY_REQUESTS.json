@@ -1,0 +1,11 @@
+{
+  "status": 429,
+  "headers": {
+    "Retry-After": "60"
+  },
+  "body": {
+    "detail": "Too many questions in one minute. Please wait a moment.",
+    "code": "TOO_MANY_REQUESTS",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

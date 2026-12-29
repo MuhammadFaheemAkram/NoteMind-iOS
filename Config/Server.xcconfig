@@ -1,0 +1,9 @@
+// The address of the NoteMind server. Empty here on purpose: a fresh clone has no server, and
+// then the app works without a login and with the engine on the device only.
+//
+// Your own address goes in Config/Local.xcconfig, which git ignores. Local.xcconfig.example
+// shows how.
+
+NOTEMIND_SERVER_URL =
+
+#include? "Local.xcconfig"

@@ -25,6 +25,18 @@ final class AskNoteViewModel {
     /// The answer currently arriving, chunk by chunk.
     private(set) var streamingText = ""
     private(set) var isStreaming = false
+
+    /// An answer that broke off. Its text stays readable, but it is not part of the
+    /// conversation: the store has neither the question nor the answer.
+    private(set) var failure: FailedAnswer?
+
+    struct FailedAnswer: Equatable {
+        let question: String
+        let partialText: String
+        let message: String
+        /// The way out when the real AI fails: a simpler answer, now.
+        let canAnswerOnDevice: Bool
+    }
     private(set) var errorMessage: String?
     private(set) var note: Note?
 
@@ -45,6 +57,9 @@ final class AskNoteViewModel {
     var isEmptyConversation: Bool {
         messages.isEmpty && streamingText.isEmpty
     }
+
+    /// Who will be asked next, so the screen can say where the text goes.
+    var chosenEngine: AIEngine { askNote.chosenEngine }
 
     private let getNote: GetNoteUseCase
     private let askNote: AskNoteUseCase
@@ -106,38 +121,82 @@ final class AskNoteViewModel {
     func ask(_ question: String) {
         guard !isStreaming, let note else { return }
 
+        if failure != nil {
+            // The question that failed was never stored, so the transcript forgets it too.
+            messages.removeLast()
+        }
         messages.append(
             ChatMessage(noteID: noteID, role: .user, text: question, createdAt: clock.now)
         )
+        stream(question, about: note, engine: nil)
+    }
+
+    func retry() {
+        askAgain(engine: nil)
+    }
+
+    func answerOnDevice() {
+        askAgain(engine: .onDevice)
+    }
+
+    /// The question is still the last message, so it isn't added a second time.
+    private func askAgain(engine: AIEngine?) {
+        guard !isStreaming, let note, let failure else { return }
+        stream(failure.question, about: note, engine: engine)
+    }
+
+    private func stream(_ question: String, about note: Note, engine: AIEngine?) {
+        failure = nil
         isStreaming = true
         streamingText = ""
 
         streamTask = Task { [weak self] in
             guard let self else { return }
 
-            for await chunk in self.askNote(note: note, question: question) {
-                self.streamingText += chunk
+            var source = AnswerSource.onDevice
+            var brokenBy: (any Error)?
+            do {
+                for try await piece in self.askNote(note: note, question: question, engine: engine) {
+                    self.streamingText += piece.text
+                    source = piece.source
+                }
+            } catch {
+                brokenBy = error
             }
 
-            // Reached either by the answer completing or by `stop()` cancelling this task —
-            // cancellation is cooperative, so whatever arrived is what gets committed. The
-            // draft is cleared and the turn appended in one step, so the bubble never
-            // flickers between the two.
+            // Reached by the answer completing, by `stop()` cancelling this task, or by an
+            // error. Cancellation is cooperative, so after a Stop whatever arrived is what gets
+            // committed. The draft is cleared and the turn appended in one step, so the bubble
+            // never flickers between the two.
             let answer = self.streamingText
             self.streamingText = ""
             self.isStreaming = false
             self.streamTask = nil
 
-            if !answer.isBlank {
+            if let brokenBy, !Task.isCancelled {
+                self.failure = FailedAnswer(
+                    question: question,
+                    partialText: answer,
+                    message: Self.message(for: brokenBy),
+                    canAnswerOnDevice: brokenBy is ServerError
+                )
+            } else if !answer.isBlank {
                 self.messages.append(
-                    ChatMessage(noteID: self.noteID, role: .assistant, text: answer, createdAt: self.clock.now)
+                    ChatMessage(
+                        noteID: self.noteID,
+                        role: .assistant,
+                        text: answer,
+                        createdAt: self.clock.now,
+                        source: source
+                    )
                 )
             }
         }
     }
 
-    /// Stops an answer mid-flight. Cancelling the task terminates the `AsyncStream`, which
-    /// cancels the engine's producing task — the work actually stops, it isn't just hidden.
+    /// Stops an answer mid-flight. Cancelling the task terminates the stream, which
+    /// cancels the engine's producing task or closes the connection to the server — the work
+    /// actually stops, it isn't just hidden.
     func stop() {
         streamTask?.cancel()
     }
@@ -150,6 +209,7 @@ final class AskNoteViewModel {
             try clearChat(noteID: noteID)
             messages = []
             streamingText = ""
+            failure = nil
         } catch {
             errorMessage = Self.message(for: error)
         }
@@ -158,6 +218,17 @@ final class AskNoteViewModel {
     /// Whether an assistant turn quotes the note or is the engine speaking for itself.
     func isGrounded(_ message: ChatMessage) -> Bool {
         message.role == .assistant ? !NoteQA.isFallback(message.text) : true
+    }
+
+    /// The line under an answer that says where it came from. The engine's own fallback
+    /// messages get none, because they must not claim to quote anything.
+    func attribution(of message: ChatMessage) -> String? {
+        guard message.role == .assistant else { return nil }
+        if let notice = message.source.fallbackNotice { return notice }
+        switch message.source.engine {
+        case .server: return "Answered by the real AI"
+        case .onDevice: return isGrounded(message) ? "Grounded in this note · on-device" : nil
+        }
     }
 
     func dismissError() {

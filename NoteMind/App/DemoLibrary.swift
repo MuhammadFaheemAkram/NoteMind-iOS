@@ -135,7 +135,7 @@ enum DemoLibrary {
         about note: Note,
         in environment: AppEnvironment
     ) async throws {
-        for await _ in environment.askNote(note: note, question: question) {
+        for try await _ in environment.askNote(note: note, question: question) {
             // Drained for its side effect: the repository persists both turns.
         }
     }

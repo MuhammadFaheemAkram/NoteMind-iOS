@@ -1,0 +1,9 @@
+{
+  "status": 409,
+  "headers": {},
+  "body": {
+    "detail": "There is already an account with this email.",
+    "code": "EMAIL_TAKEN",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

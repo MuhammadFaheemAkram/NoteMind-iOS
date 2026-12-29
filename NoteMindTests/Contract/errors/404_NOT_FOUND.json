@@ -1,0 +1,9 @@
+{
+  "status": 404,
+  "headers": {},
+  "body": {
+    "detail": "This question is not on the server any more.",
+    "code": "NOT_FOUND",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

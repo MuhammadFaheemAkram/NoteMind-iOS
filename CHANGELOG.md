@@ -5,6 +5,29 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **The real AI.** Summarize, Extract Tasks and Ask can be answered by a language model behind
+  the NoteMind server. The engine on the device stays the default; the choice is in Settings.
+- **Accounts.** Sign up and log in, with the tokens in the Keychain. Only in a build with a
+  server address; without one the app works as before.
+- Every answer says who gave it. When the server can't be reached, has no AI today, or the text
+  is too long, the device answers and says why.
+- A Stop button for Summarize and Extract Tasks. Stop also stops the AI on the server.
+- "Try again" and "Answer on this device" after an error.
+
+### Changed
+- `AIService` returns a stream that can fail (`AsyncThrowingStream`) and says who answered. A
+  broken or stopped summary is never saved as a finished one, and a broken answer isn't saved.
+- The app is no longer free of network code. SECURITY.md has what is sent, and when.
+- With the real AI, ticked tasks stay when Extract Tasks runs again, because it words them
+  differently every time.
+
+### Fixed
+- Seven tests need Apple's word analysis, which the simulators of iOS 27 don't have. They are
+  skipped there.
+
 ## [1.0.0] — 2026-08-12
 
 First complete release. Built in six phases, each documented in `docs/PHASE_N_SUMMARY.md`.

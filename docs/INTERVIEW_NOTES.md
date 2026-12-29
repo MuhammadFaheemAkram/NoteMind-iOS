@@ -123,21 +123,21 @@ wrong.
 
 **Is it a real language model?**
 
-No, and the app says so on the Settings screen. It's rule-based and statistical text
+The one behind the server is; the engine on the device isn't, and the app says so on the
+Settings screen. That one is rule-based and statistical text
 analysis on Apple's NaturalLanguage framework. Summarize ranks the note's own sentences by
 term-frequency salience. Extract Tasks finds checkbox lines, marker words and imperative
 sentences. Ask reduces the question to content terms and scores sentences by IDF-weighted
 overlap.
 
-The reason it's simulated rather than integrated is the one that matters: **an API key
-cannot ship in a client.** Anything in the bundle is extractable, and obfuscation only
-changes how long it takes. A real integration needs a backend holding the key, which is a
-different project. Meanwhile the interesting engineering — streaming, cancellation, state
-modelling, persistence, testability — is identical either way.
+The app started without a model for the reason that matters: **an API key cannot ship in a
+client.** Anything in the bundle is extractable, and obfuscation only changes how long it takes.
+So the real AI came later, with a backend that holds the key. The engine on the device stayed as
+the default and for the times without a connection.
 
 **How do you stop it fabricating?**
 
-By making it structurally unable to. It selects sentences; it never composes new ones. The
+The engine on the device: by making it structurally unable to. It selects sentences; it never composes new ones. The
 only strings it can emit that aren't from the note are two fixed fallback messages, and
 `NoteQA.isFallback` tells the chat bubble to withhold the "grounded in this note"
 attribution from those — the first version claimed attribution for the not-found message,
@@ -158,11 +158,11 @@ misses the pair.
 
 **How would you swap in a real LLM?**
 
-Conform a new type to `AIService` — one method returning `AsyncStream<String>` — and change
-one line in `AppEnvironment`. No view, view model, use case or repository changes. What you'd
-have to add is what a local engine never had: failure modes, real latency instead of
-artificial pacing, cost and rate limiting, and a user-facing disclosure that note text now
-leaves the device. `docs/AI_ENGINE.md` covers all of it.
+It is done: `RemoteAIService` conforms to `AIService`, and `SwitchingAIService` picks between it
+and the engine on the device. The views stayed, but the protocol had to change in one point: its
+stream can fail now. That was the real work — a broken answer must not be saved, a cancelled
+loop ends without an error and looks finished, and the device may only take over before the
+first word. `docs/AI_ENGINE.md` covers all of it.
 
 ---
 

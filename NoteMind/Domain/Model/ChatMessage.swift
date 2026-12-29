@@ -22,18 +22,22 @@ struct ChatMessage: Identifiable, Sendable, Equatable {
     let role: Role
     var text: String
     let createdAt: Date
+    /// Who answered. Means nothing for a question.
+    let source: AnswerSource
 
     init(
         id: UUID = UUID(),
         noteID: UUID,
         role: Role,
         text: String,
-        createdAt: Date
+        createdAt: Date,
+        source: AnswerSource = .onDevice
     ) {
         self.id = id
         self.noteID = noteID
         self.role = role
         self.text = text
         self.createdAt = createdAt
+        self.source = source
     }
 }

@@ -25,10 +25,10 @@ struct ChatRepositoryTests {
         try notes.createNote(title: "Sprint planning", body: body, tagIDs: [])
     }
 
-    private func drain(_ stream: AsyncStream<String>) async -> (chunks: [String], text: String) {
+    private func drain(_ stream: AIStream) async throws -> (chunks: [String], text: String) {
         var chunks: [String] = []
-        for await chunk in stream {
-            chunks.append(chunk)
+        for try await piece in stream {
+            chunks.append(piece.text)
         }
         return (chunks, chunks.joined())
     }
@@ -40,7 +40,7 @@ struct ChatRepositoryTests {
         let (notes, ai) = try TestFactory.makeAIStack()
         let note = try makeNote(notes)
 
-        let result = await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
+        let result = try await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
 
         #expect(result.chunks.count > 1)
         #expect(result.text.localizedStandardContains("editor"))
@@ -51,7 +51,7 @@ struct ChatRepositoryTests {
         let (notes, ai) = try TestFactory.makeAIStack()
         let note = try makeNote(notes)
 
-        let result = await drain(ai.ask(note: note, question: "What is the Kubernetes budget?", chunkDelay: .zero))
+        let result = try await drain(ai.ask(note: note, question: "What is the Kubernetes budget?", chunkDelay: .zero))
 
         #expect(result.text == NoteQA.notFoundMessage)
     }
@@ -63,7 +63,7 @@ struct ChatRepositoryTests {
         let (notes, ai) = try TestFactory.makeAIStack()
         let note = try makeNote(notes)
 
-        let result = await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
+        let result = try await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
 
         let history = try ai.chatHistory(noteID: note.id)
         #expect(history.count == 2)
@@ -79,8 +79,8 @@ struct ChatRepositoryTests {
         let (notes, ai) = try TestFactory.makeAIStack()
         let note = try makeNote(notes)
 
-        _ = await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
-        _ = await drain(ai.ask(note: note, question: "Who owns the migration note?", chunkDelay: .zero))
+        _ = try await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
+        _ = try await drain(ai.ask(note: note, question: "Who owns the migration note?", chunkDelay: .zero))
 
         let history = try ai.chatHistory(noteID: note.id)
         #expect(history.count == 4)
@@ -109,7 +109,7 @@ struct ChatRepositoryTests {
         let first = try notes.createNote(title: "One", body: body, tagIDs: [])
         let second = try notes.createNote(title: "Two", body: body, tagIDs: [])
 
-        _ = await drain(ai.ask(note: first, question: "When does the editor ship?", chunkDelay: .zero))
+        _ = try await drain(ai.ask(note: first, question: "When does the editor ship?", chunkDelay: .zero))
 
         #expect(try ai.chatHistory(noteID: first.id).count == 2)
         #expect(try ai.chatHistory(noteID: second.id).isEmpty)
@@ -123,15 +123,15 @@ struct ChatRepositoryTests {
         let note = try makeNote(notes)
 
         var chunks: [String] = []
-        for await chunk in ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .milliseconds(20)) {
-            chunks.append(chunk)
+        for try await chunk in ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .milliseconds(20)) {
+            chunks.append(chunk.text)
             if chunks.count == 2 { break } // `break` terminates the stream
         }
 
         #expect(chunks.count == 2)
 
         // The full answer is longer than what was taken.
-        let full = await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
+        let full = try await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
         #expect(full.chunks.count > chunks.count)
     }
 
@@ -141,8 +141,8 @@ struct ChatRepositoryTests {
         let note = try makeNote(notes)
 
         var streamed = ""
-        for await chunk in ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .milliseconds(20)) {
-            streamed += chunk
+        for try await chunk in ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .milliseconds(20)) {
+            streamed += chunk.text
             if streamed.split(separator: " ").count >= 3 { break }
         }
 
@@ -164,7 +164,7 @@ struct ChatRepositoryTests {
     func clearChat() async throws {
         let (notes, ai) = try TestFactory.makeAIStack()
         let note = try makeNote(notes)
-        _ = await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
+        _ = try await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
 
         try ai.clearChat(noteID: note.id)
 
@@ -183,7 +183,7 @@ struct ChatRepositoryTests {
     func clearAIHistoryRemovesChat() async throws {
         let (notes, ai) = try TestFactory.makeAIStack()
         let note = try makeNote(notes)
-        _ = await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
+        _ = try await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
         _ = try await ai.summarize(note: note, maxPoints: 2)
 
         try ai.clearAIHistory()
@@ -195,7 +195,7 @@ struct ChatRepositoryTests {
     func deletingNoteRemovesChat() async throws {
         let (notes, ai) = try TestFactory.makeAIStack()
         let note = try makeNote(notes)
-        _ = await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
+        _ = try await drain(ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .zero))
 
         try notes.deleteNote(id: note.id)
 

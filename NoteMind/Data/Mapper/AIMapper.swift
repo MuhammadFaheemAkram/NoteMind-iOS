@@ -13,7 +13,12 @@ enum SummaryMapper {
     /// by the domain, which keys everything on `noteID`.
     static func toDomain(_ entity: NoteSummaryEntity) -> NoteSummary? {
         guard let noteID = entity.note?.id else { return nil }
-        return NoteSummary(noteID: noteID, points: entity.points, generatedAt: entity.generatedAt)
+        return NoteSummary(
+            noteID: noteID,
+            points: entity.points,
+            generatedAt: entity.generatedAt,
+            source: AnswerSource(engineRaw: entity.engineRaw)
+        )
     }
 }
 
@@ -46,7 +51,16 @@ enum ChatMessageMapper {
             noteID: noteID,
             role: role,
             text: entity.text,
-            createdAt: entity.createdAt
+            createdAt: entity.createdAt,
+            source: AnswerSource(engineRaw: entity.engineRaw)
         )
+    }
+}
+
+private extension AnswerSource {
+
+    /// Everything from before the real AI was answered on the device.
+    init(engineRaw: String?) {
+        self.init(engine: engineRaw.flatMap(AIEngine.init(rawValue:)) ?? .onDevice)
     }
 }

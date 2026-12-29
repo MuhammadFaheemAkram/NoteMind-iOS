@@ -13,10 +13,12 @@ struct NoteSummary: Sendable, Equatable {
     let noteID: UUID
     let points: [String]
     let generatedAt: Date
+    let source: AnswerSource
 
-    init(noteID: UUID, points: [String], generatedAt: Date) {
+    init(noteID: UUID, points: [String], generatedAt: Date, source: AnswerSource = .onDevice) {
         self.noteID = noteID
         self.points = points
         self.generatedAt = generatedAt
+        self.source = source
     }
 }

@@ -7,9 +7,46 @@
 
 import SwiftUI
 
-/// The app shell: three tabs, each owning its own navigation stack.
+/// The login screen or the app. A build without a server goes straight to the app.
 struct RootView: View {
     @Environment(AppEnvironment.self) private var environment
+
+    var body: some View {
+        ZStack {
+            if let appID {
+                TabShell()
+                    .id(appID)
+                    .accessibilityHidden(needsLogin)
+            }
+            if needsLogin {
+                LoginView(viewModel: LoginViewModel(environment: environment))
+            }
+        }
+        .tint(Theme.Palette.accent)
+        .preferredColorScheme(environment.settingsStore.appearance.colorScheme)
+    }
+
+    private var needsLogin: Bool {
+        if case .loggedOut = environment.loginStore.state { return true }
+        return false
+    }
+
+    /// Whose app is open, or `nil` when there is none behind the login screen.
+    ///
+    /// When the *server* ended the login, there can be an unsaved note on the screen. So the
+    /// app stays alive under the login screen, and is there again when the same user is back.
+    private var appID: String? {
+        switch environment.loginStore.state {
+        case .noServer: "no-server"
+        case .loggedIn(let user): user.id
+        case .loggedOut(let lastUser, hasEnded: true): lastUser?.id
+        case .loggedOut: nil
+        }
+    }
+}
+
+/// Three tabs, each owning its own navigation stack.
+private struct TabShell: View {
     @State private var selectedTab: AppTab = .notes
 
     var body: some View {
@@ -26,8 +63,6 @@ struct RootView: View {
                 .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.symbolName) }
                 .tag(AppTab.settings)
         }
-        .tint(Theme.Palette.accent)
-        .preferredColorScheme(environment.settingsStore.appearance.colorScheme)
     }
 }
 

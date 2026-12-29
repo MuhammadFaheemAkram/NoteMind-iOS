@@ -21,9 +21,11 @@ final class AppEnvironment {
     let noteRepository: any NoteRepository
     let aiRepository: any AIRepository
 
-    /// The single place the assistant is chosen. Swapping `FakeAIService` for a networked
-    /// implementation is a change to this line and nothing else — see `docs/AI_ENGINE.md`.
+    /// The engine on the device and the real AI, behind one protocol. See `docs/AI_ENGINE.md`.
     let aiService: any AIService
+
+    /// Who is logged in. `RootView` shows the login screen from its `state`.
+    let loginStore: LoginStore
 
     /// `true` when the on-disk store could not be opened and the app fell back to a
     /// throwaway in-memory one. Surfaced in Settings so the user is told their notes
@@ -43,6 +45,12 @@ final class AppEnvironment {
     let updateTag: UpdateTagUseCase
     let deleteTag: DeleteTagUseCase
 
+    // MARK: Account use cases
+
+    let signUp: SignUpUseCase
+    let logIn: LogInUseCase
+    let logOut: LogOutUseCase
+
     // MARK: AI use cases
 
     let summarizeNote: SummarizeNoteUseCase
@@ -59,13 +67,24 @@ final class AppEnvironment {
     init(
         settingsStore: SettingsStore,
         modelContainer: ModelContainer,
-        aiService: any AIService = FakeAIService(),
+        server: ServerConfig = .none,
         clock: any AppClock = SystemClock(),
         isUsingEphemeralStore: Bool = false
     ) {
         self.settingsStore = settingsStore
         self.modelContainer = modelContainer
+
+        let loginStore = LoginStore(server: server)
+        let api = NoteMindAPI(server: server, logins: loginStore)
+        let aiService = SwitchingAIService(onDevice: FakeAIService(), server: RemoteAIService(api: api))
+        self.loginStore = loginStore
         self.aiService = aiService
+
+        let accountRepository = ServerAccountRepository(api: api, logins: loginStore)
+        self.signUp = SignUpUseCase(repository: accountRepository)
+        self.logIn = LogInUseCase(repository: accountRepository)
+        self.logOut = LogOutUseCase(repository: accountRepository)
+
         self.clock = clock
         self.isUsingEphemeralStore = isUsingEphemeralStore
 
@@ -99,7 +118,7 @@ final class AppEnvironment {
         self.deleteTag = DeleteTagUseCase(repository: noteRepository)
 
         self.summarizeNote = SummarizeNoteUseCase(repository: aiRepository, settings: settingsStore)
-        self.extractTasks = ExtractTasksUseCase(repository: aiRepository)
+        self.extractTasks = ExtractTasksUseCase(repository: aiRepository, settings: settingsStore)
         self.observeSummary = ObserveSummaryUseCase(repository: aiRepository)
         self.observeTasks = ObserveTasksUseCase(repository: aiRepository)
         self.toggleTask = ToggleTaskUseCase(repository: aiRepository)
@@ -115,7 +134,8 @@ final class AppEnvironment {
         do {
             return AppEnvironment(
                 settingsStore: SettingsStore(),
-                modelContainer: try PersistenceController.makeContainer()
+                modelContainer: try PersistenceController.makeContainer(),
+                server: .fromBundle()
             )
         } catch {
             // A corrupt or unreadable store shouldn't be a launch crash. Run on an
@@ -123,6 +143,7 @@ final class AppEnvironment {
             return AppEnvironment(
                 settingsStore: SettingsStore(),
                 modelContainer: try! PersistenceController.makeContainer(inMemory: true),
+                server: .fromBundle(),
                 isUsingEphemeralStore: true
             )
         }

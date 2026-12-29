@@ -1,22 +1,25 @@
 # NoteMind
 
-A SwiftUI notes app with an **on-device AI assistant**. Write a note, and NoteMind can
-summarize it into key points, pull the action items out of it, and answer questions about
-it — with the answer streaming in token by token. Everything runs locally: the app works
-fully offline, sends nothing anywhere, and ships no API keys.
+A SwiftUI notes app with an **AI assistant**. Write a note, and NoteMind can summarize it
+into key points, pull the action items out of it, and answer questions about it — with the
+answer streaming in piece by piece. Two engines can answer: one on the device, which works
+offline and sends nothing, and a real language model behind the NoteMind server. The app
+ships no API keys.
 
-> **About the "AI":** NoteMind's assistant is *simulated on-device*. It is a rule-based /
+> **About the two engines:** the one on the device is the default. It is a rule-based /
 > heuristic engine built on Apple's first-party **NaturalLanguage** framework (sentence
-> segmentation, keyword salience, lemmatisation) — **not** a large language model. It sits
-> behind an `AIService` protocol and streams its output through `AsyncStream<String>`, so a
-> real LLM or backend can be dropped in later without touching a single view.
-> `docs/AI_ENGINE.md` explains exactly how, and why API keys must never ship in a client.
+> segmentation, keyword salience, lemmatisation) — **not** a large language model. The *real
+> AI* is one: when you choose it in Settings, the text of a note goes to the NoteMind server
+> and from there to Google Gemini, but only when you use the assistant on that note. Both sit
+> behind the same `AIService` protocol. `docs/AI_ENGINE.md` explains both, and why API keys
+> must never ship in a client.
 
 ---
 
 ## Status
 
-✅ **Version 1.0 — complete.** 195 tests, zero dependencies, no network code.
+✅ **Version 1.0 — complete.** Since then: accounts and the real AI (see the
+[changelog](CHANGELOG.md)). 248 tests, zero dependencies.
 
 Built in six documented phases, each with its own write-up in `docs/`:
 
@@ -50,14 +53,19 @@ reproducibly from a seeded demo library.
 ## Features
 
 - **Notes** — create, edit, delete and tag notes; search and filter by tag
-- **Summarize** — extractive key points from any note, generated on-device
+- **Two engines** — on this device, or a real AI behind the NoteMind server; every answer says
+  who gave it
+- **Summarize** — the key points of any note
 - **Extract tasks** — action items pulled out of a note, checkable and re-runnable
-- **Ask your notes** — a chat-style sheet whose answer streams in, grounded in the note's
-  own sentences, with a Stop button that genuinely cancels the work
+- **Ask your notes** — a chat-style sheet whose answer streams in, from the text of the note
+  only, with a Stop button that genuinely cancels the work, also on the server
 - **Tasks** — every generated task across all notes, grouped by source note, with per-note progress
 - **Tags** — rename, recolour and remove tags, with usage counts
-- **Settings** — appearance, summary length, typing speed, clear AI history
-- **Offline first** — no network code anywhere in the app
+- **Account** — sign up and log in, with the tokens in the Keychain (only in a build with a
+  server address)
+- **Settings** — appearance, who answers, summary length, typing speed, clear AI history
+- **Works offline** — the notes are on the device, and the engine on the device takes over
+  when the server can't be reached
 
 ## Tech stack
 
@@ -70,7 +78,9 @@ reproducibly from a seeded demo library.
 | Concurrency | `async/await`, `Task`, `AsyncStream`, `@MainActor`, `Sendable` |
 | Persistence | SwiftData (`@Model`, `ModelContainer`) |
 | Preferences | `UserDefaults` behind `SettingsStore` |
-| AI | Apple **NaturalLanguage**, behind a streaming `AIService` protocol |
+| Network | `URLSession` with server-sent events, no library |
+| Login | JWT tokens in the Keychain, renewed by one shared request |
+| AI | Apple **NaturalLanguage** or the NoteMind server, behind one streaming `AIService` protocol |
 | DI | Protocol-based constructor injection, single composition root |
 | Testing | Swift Testing (`@Test` / `#expect`) |
 | Dependencies | None — first-party frameworks only |
@@ -108,7 +118,7 @@ NoteDetailView
    → NoteDetailViewModel.summarize()
       → SummarizeNoteUseCase
          → AIRepository
-            → AIService.run(.summarize, on: note)  ──▶ AsyncStream<String>
+            → AIService.run(.summarize, on: note)  ──▶ AsyncThrowingStream<AIPiece>
             → SwiftData (persist the summary)
          ← domain NoteSummary
       ← view model appends each streamed chunk
@@ -134,7 +144,9 @@ NoteMind/
 ├── Core/
 │   ├── Common/             AppError, AppClock, String/Date extensions
 │   ├── DesignSystem/       Theme tokens + reusable components
-│   ├── AI/                 AIService, FakeAIService, Summarizer, TaskExtractor, NoteQA, Streamer
+│   ├── AI/                 AIService, FakeAIService (on the device), RemoteAIService (the real
+│   │                       AI), SwitchingAIService (picks), Summarizer, TaskExtractor, NoteQA
+│   ├── Network/            ServerConfig, ServerError
 │   ├── Persistence/        PersistenceController, entities, StoreChangeBroadcaster
 │   ├── Storage/            SettingsStore
 │   └── Navigation/         Route, SheetRoute, AppTab, Router
@@ -143,14 +155,19 @@ NoteMind/
 │   ├── Repository/         NoteRepository, AIRepository protocols
 │   └── UseCase/            Notes, tags, search, summarize, extract, tasks, ask
 ├── Data/                   SwiftData repositories + mappers
+│   ├── Remote/             NoteMindAPI (requests, streams, token refresh)
+│   └── Account/            LoginStore, TokenVault (Keychain)
 ├── Feature/
 │   ├── NotesList/  NoteEditor/  NoteDetail/  Tags/
 │   ├── AskNote/            Streaming Q&A sheet
+│   ├── Login/
 │   ├── Tasks/
 │   └── Settings/
 └── DI/                     AppEnvironment (composition root)
 
+Config/                     Server address (.xcconfig) and Info.plist per configuration
 NoteMindTests/              Swift Testing suites mirroring the above
+└── Contract/               What the real server sends, recorded. Copied, never edited
 docs/                       Architecture, testing and learning docs
 ```
 
@@ -171,8 +188,19 @@ Requires **Xcode 16 or newer** (developed on Xcode 26) and an iOS 17+ simulator 
 open NoteMind.xcodeproj
 ```
 
-Select the **NoteMind** scheme and run (⌘R). No package resolution, no API keys, no
-configuration files — the app has zero third-party dependencies and no network layer.
+Select the **NoteMind** scheme and run (⌘R). No package resolution and no API keys — the app
+has zero third-party dependencies. A fresh clone has no server address: the app then has no
+login, and the engine on the device answers everything.
+
+### With a server
+
+```bash
+cp Config/Local.xcconfig.example Config/Local.xcconfig
+```
+
+Put the address of your NoteMind server in that file and build again. Git ignores it. The app
+then asks for a login. A debug build may use plain `http` for a server on your own computer; a
+release build only uses `https`.
 
 From the command line:
 
@@ -180,11 +208,10 @@ From the command line:
 xcodebuild build -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-## Demo data & the fake AI
+## The engine on the device
 
-There is no network layer to fake. What *is* faked is the *illusion of a language model* —
-the analysis itself is real. `FakeAIService` is the default `AIService`, and it produces its
-output on-device from the note's own text:
+It is called `FakeAIService`, because it fakes the *illusion of a language model* — the
+analysis itself is real. It produces its output from the note's own text:
 
 - **Summarize** ranks the note's sentences by lemma-frequency salience (via `NLTokenizer`
   and `NLTagger`) and returns the best few in document order. Because it *selects* rather
@@ -198,10 +225,9 @@ output on-device from the note's own text:
   nothing matches it says so — it cannot fabricate, because the only text it can emit is
   text the note already contains.
 
-Results are delivered through `AsyncStream<String>` with an artificial inter-chunk delay, so
-every consumer is already written against the interface a real streaming model would need.
-`docs/AI_ENGINE.md` covers the algorithms, the streaming model, and exactly how to swap in a
-real LLM — including why API keys must never ship in a client.
+Its results come as a stream with an artificial inter-chunk delay, through the same interface
+as the real AI. `docs/AI_ENGINE.md` covers the algorithms, the streams, the real AI and the
+rules for when the device takes over.
 
 ## Local persistence
 
@@ -222,7 +248,7 @@ with a Core Data one would not change a single view or view model.
 
 ## Testing
 
-Swift Testing throughout — **195 tests in about a second**.
+Swift Testing throughout — **248 tests in a few seconds**, without a network.
 
 ```bash
 xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhone 17'
@@ -245,7 +271,7 @@ shaped it.
 | Doc | Contents |
 |---|---|
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, reactivity without `@Query`, concurrency, the SwiftData→Core Data mapping |
-| [AI_ENGINE.md](docs/AI_ENGINE.md) | How each capability works on-device, and exactly how a real LLM would replace it |
+| [AI_ENGINE.md](docs/AI_ENGINE.md) | The engine on the device, the real AI, and who answers when |
 | [TESTING.md](docs/TESTING.md) | Strategy, bounded async waits, and the traps that shaped them |
 | [SCREENSHOTS.md](docs/SCREENSHOTS.md) | Every screen, and how to regenerate the set |
 
@@ -266,8 +292,8 @@ shaped it.
 ## Roadmap
 
 [docs/ROADMAP.md](docs/ROADMAP.md) covers what comes after 1.0 — a UI smoke test to close the
-one gap unit tests can't see, stale-output markers, predicate-backed search, richer retrieval
-via on-device embeddings, and a real LLM behind the existing protocol.
+one gap unit tests can't see, stale-output markers, predicate-backed search and richer retrieval
+via on-device embeddings.
 
 ## License
 

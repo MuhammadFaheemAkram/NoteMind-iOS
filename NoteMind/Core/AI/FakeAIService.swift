@@ -26,12 +26,21 @@ struct FakeAIService: AIService {
     /// Flip to exercise the error paths without editing call sites (conventions §4).
     private let shouldThrowError = false
 
-    func run(_ capability: AICapability, on note: Note, options: AIRunOptions) -> AsyncStream<String> {
+    func run(_ capability: AICapability, on note: Note, options: AIRunOptions) -> AIStream {
         guard !shouldThrowError else {
-            return AsyncStream { $0.finish() }
+            return AIStream { $0.finish(throwing: AppError.ai("Simulated failure.")) }
         }
         let streamer = Streamer(chunkDelay: options.chunkDelay, wordsPerChunk: wordsPerChunk)
-        return streamer.stream(compose(capability, for: note))
+        let chunks = streamer.stream(compose(capability, for: note))
+        return AIStream { continuation in
+            let task = Task {
+                for await chunk in chunks {
+                    continuation.yield(AIPiece(text: chunk, source: .onDevice))
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     /// Produces the whole answer up front. Line-oriented capabilities join their items with

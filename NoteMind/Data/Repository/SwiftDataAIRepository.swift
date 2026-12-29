@@ -88,10 +88,13 @@ final class SwiftDataAIRepository: AIRepository {
     // MARK: - Running the assistant
 
     @discardableResult
-    func summarize(note: Note, maxPoints: Int) async throws -> NoteSummary {
+    func summarize(note: Note, maxPoints: Int, engine: AIEngine) async throws -> NoteSummary {
         // Drained straight away, so pacing would be pure latency — no delay here.
-        let text = await drain(service.run(.summarize(maxPoints: maxPoints), on: note))
-        let points = Self.lines(in: text)
+        let answer = try await drain(
+            service.run(.summarize(maxPoints: maxPoints), on: note, options: AIRunOptions(engine: engine))
+        )
+        let points = Self.lines(in: answer.text)
+        let source = answer.source ?? .onDevice
 
         guard !points.isEmpty else {
             throw AppError.ai("Couldn't find anything to pull out of this note.")
@@ -103,8 +106,13 @@ final class SwiftDataAIRepository: AIRepository {
         if let existing = entity.summary {
             existing.points = points
             existing.generatedAt = generatedAt
+            existing.engineRaw = source.engine.rawValue
         } else {
-            let summary = NoteSummaryEntity(points: points, generatedAt: generatedAt)
+            let summary = NoteSummaryEntity(
+                points: points,
+                generatedAt: generatedAt,
+                engineRaw: source.engine.rawValue
+            )
             context.insert(summary)
             // Assign the relationship after insert — SwiftData wants both sides in the
             // context before they are linked.
@@ -114,13 +122,15 @@ final class SwiftDataAIRepository: AIRepository {
         try save()
         broadcaster.storeDidChange()
 
-        return NoteSummary(noteID: note.id, points: points, generatedAt: generatedAt)
+        return NoteSummary(noteID: note.id, points: points, generatedAt: generatedAt, source: source)
     }
 
     @discardableResult
-    func extractTasks(from note: Note) async throws -> [GeneratedTask] {
-        let text = await drain(service.run(.extractTasks, on: note))
-        let extracted = Self.lines(in: text)
+    func extractTasks(from note: Note, engine: AIEngine) async throws -> TaskExtraction {
+        let answer = try await drain(
+            service.run(.extractTasks, on: note, options: AIRunOptions(engine: engine))
+        )
+        let extracted = Self.lines(in: answer.text)
 
         guard let entity = try noteEntity(id: note.id) else { throw AppError.notFound }
 
@@ -132,7 +142,10 @@ final class SwiftDataAIRepository: AIRepository {
         )
         let extractedKeys = Set(extracted.map { $0.lowercased() })
 
+        // The real AI finds other words for the same task on every run. Its ticked tasks stay,
+        // because losing what the user did is worse than showing a task twice.
         for stale in entity.generatedTasks where !extractedKeys.contains(stale.text.lowercased()) {
+            if engine == .server, stale.isDone { continue }
             context.delete(stale)
         }
 
@@ -152,7 +165,7 @@ final class SwiftDataAIRepository: AIRepository {
         try save()
         broadcaster.storeDidChange()
 
-        return try tasks(noteID: note.id)
+        return TaskExtraction(tasks: try tasks(noteID: note.id), source: answer.source)
     }
 
     // MARK: - Editing
@@ -173,28 +186,36 @@ final class SwiftDataAIRepository: AIRepository {
 
     // MARK: - Ask
 
-    func ask(note: Note, question: String, chunkDelay: Duration) -> AsyncStream<String> {
-        AsyncStream { continuation in
+    func ask(note: Note, question: String, options: AIRunOptions) -> AIStream {
+        AIStream { continuation in
             let task = Task { @MainActor in
                 // Recorded before the first chunk so a stopped answer still leaves a
                 // coherent conversation behind.
-                try? appendTurn(noteID: note.id, role: .user, text: question.trimmed)
+                let questionID = try? appendTurn(noteID: note.id, role: .user, text: question.trimmed)
 
                 var answer = ""
-                let stream = service.run(
-                    .ask(question: question),
-                    on: note,
-                    options: AIRunOptions(chunkDelay: chunkDelay)
-                )
-                for await chunk in stream {
-                    answer += chunk
-                    continuation.yield(chunk)
+                var source = AnswerSource.onDevice
+                do {
+                    for try await piece in service.run(.ask(question: question), on: note, options: options) {
+                        answer += piece.text
+                        source = piece.source
+                        continuation.yield(piece)
+                    }
+                } catch where !Task.isCancelled {
+                    // Broken, not stopped. Asking again records the question again.
+                    if let questionID { try? deleteTurn(id: questionID) }
+                    continuation.finish(throwing: error)
+                    return
+                } catch {
+                    // A Stop, like below.
                 }
 
                 // Cancellation is cooperative: the loop above simply ends, and what was
                 // streamed before the Stop is what gets recorded.
                 if !answer.isBlank {
-                    try? appendTurn(noteID: note.id, role: .assistant, text: answer)
+                    _ = try? appendTurn(
+                        noteID: note.id, role: .assistant, text: answer, engine: source.engine
+                    )
                 }
                 continuation.finish()
             }
@@ -219,19 +240,35 @@ final class SwiftDataAIRepository: AIRepository {
         broadcaster.storeDidChange()
     }
 
-    private func appendTurn(noteID: UUID, role: ChatMessage.Role, text: String) throws {
-        guard !text.isBlank else { return }
+    private func appendTurn(
+        noteID: UUID,
+        role: ChatMessage.Role,
+        text: String,
+        engine: AIEngine? = nil
+    ) throws -> UUID? {
+        guard !text.isBlank else { return nil }
         guard let entity = try noteEntity(id: noteID) else { throw AppError.notFound }
 
         let turn = ChatTurnEntity(
             roleRaw: role.rawValue,
             text: text,
             orderIndex: entity.chatTurns.count,
-            createdAt: clock.now
+            createdAt: clock.now,
+            engineRaw: engine?.rawValue
         )
         context.insert(turn)
         turn.note = entity
 
+        try save()
+        broadcaster.storeDidChange()
+        return turn.id
+    }
+
+    private func deleteTurn(id: UUID) throws {
+        let descriptor = FetchDescriptor<ChatTurnEntity>(predicate: #Predicate { $0.id == id })
+        for turn in try fetch(descriptor) {
+            context.delete(turn)
+        }
         try save()
         broadcaster.storeDidChange()
     }
@@ -257,12 +294,17 @@ final class SwiftDataAIRepository: AIRepository {
     /// Summarize and Extract Tasks are consumed as finished results, so their chunks are
     /// joined here. Ask consumes the identical stream chunk by chunk instead — same
     /// producer, different consumer.
-    private func drain(_ stream: AsyncStream<String>) async -> String {
+    ///
+    /// Cancelling ends the loop as if the answer were complete, so that is checked at the end.
+    private func drain(_ stream: AIStream) async throws -> (text: String, source: AnswerSource?) {
         var text = ""
-        for await chunk in stream {
-            text += chunk
+        var source: AnswerSource?
+        for try await piece in stream {
+            text += piece.text
+            source = piece.source
         }
-        return text
+        try Task.checkCancellation()
+        return (text, source)
     }
 
     /// The engine's line-oriented capabilities separate items with newlines.

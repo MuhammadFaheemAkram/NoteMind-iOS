@@ -25,6 +25,10 @@ final class ChatTurnEntity {
     /// something the clock can't tie.
     var orderIndex: Int
 
+    /// Who answered. `nil` for a question, and for answers from before there was a choice.
+    /// Optional, so that SwiftData opens an older store without a migration plan.
+    var engineRaw: String?
+
     /// Owning note. Deleting a note cascades to its conversation.
     var note: NoteEntity?
 
@@ -34,6 +38,7 @@ final class ChatTurnEntity {
         text: String,
         orderIndex: Int,
         createdAt: Date,
+        engineRaw: String? = nil,
         note: NoteEntity? = nil
     ) {
         self.id = id
@@ -41,6 +46,7 @@ final class ChatTurnEntity {
         self.text = text
         self.orderIndex = orderIndex
         self.createdAt = createdAt
+        self.engineRaw = engineRaw
         self.note = note
     }
 }

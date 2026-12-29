@@ -5,8 +5,8 @@ summarizes, extracts action items and answers grounded questions with streamed o
 library-wide task list, tag management, settings, documentation and CI.
 
 What follows is what a version 1.1 and beyond would sensibly contain. Everything here
-respects the two constraints the project is built on: **it works offline on-device**, and
-**the assistant never invents text the note doesn't contain.**
+respects what the project is built on: **it works offline on the device**, and **nothing is sent
+before the user chooses the real AI.**
 
 ---
 
@@ -72,16 +72,9 @@ which is a weaker answer.
 
 ## Longer term
 
-### A real LLM behind the existing protocol
-The whole point of the `AIService` boundary. `docs/AI_ENGINE.md` has the complete swap path:
-conform a new type, change one line in `AppEnvironment`, then handle what a local engine
-never had — failure modes, real latency, cost and rate limiting, and a user-facing
-disclosure that note text leaves the device.
-
-**The key must live in a backend, never in the client.** Anything in the app bundle is
-extractable, and a leaked key is billed to you and revoked by you — which breaks every
-installed copy until users update. The minimum viable version is a thin authenticating proxy
-that attaches the provider key server-side and forwards the stream.
+### Notes in the account
+The real AI and the login are built (see the [changelog](../CHANGELOG.md)). Next: notes saved in
+the account, tasks with dates, and questions about all notes at once.
 
 ### Share-sheet capture
 A share extension to send text into NoteMind from anywhere. Fits the offline model cleanly.
@@ -90,20 +83,14 @@ A share extension to send text into NoteMind from anywhere. Fits the offline mod
 A widget for today's open tasks, and `CoreSpotlight` indexing so notes are findable from
 system search. Both are read-only projections of data the app already has.
 
-### Sync
-The obvious ask, and the one that most changes the project's character. CloudKit via
-SwiftData's `.private` configuration is the natural route since it keeps data under the
-user's own account rather than a server we operate. It would need a real answer for conflict
-resolution on note bodies.
-
 ---
 
 ## Explicitly not planned
 
-- **Generative rewriting or composing.** The assistant selects sentences the note already
+- **Generative rewriting on the device.** That engine selects sentences the note already
   contains. That's what makes fabrication structurally impossible, and it isn't a limitation
   to be engineered away — it's the design.
-- **Analytics or telemetry.** The app makes no network requests, and that's a feature.
+- **Analytics or telemetry.** The app only talks to its own server, for the login and the real AI.
 - **Third-party dependencies.** Zero today, and first-party frameworks have covered
   everything so far.
 - **An in-app API-key field.** Occasionally suggested as a shortcut to "real AI". It moves

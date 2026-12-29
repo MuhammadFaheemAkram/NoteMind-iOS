@@ -7,7 +7,8 @@
 
 import Foundation
 
-/// The only place in the app that touches `UserDefaults`. Views read and write
+/// The only place that keeps preferences in `UserDefaults`. (Who is logged in is not a
+/// preference; `LoginStore` keeps that.) Views read and write
 /// preferences through this observable store (conventions §1), which also lets
 /// tests inject a throwaway defaults suite.
 @MainActor
@@ -18,6 +19,7 @@ final class SettingsStore {
         static let appearance = "settings.appearance"
         static let summaryLength = "settings.summaryLength"
         static let streamingSpeed = "settings.streamingSpeed"
+        static let aiEngine = "settings.aiEngine"
     }
 
     private let defaults: UserDefaults
@@ -36,6 +38,12 @@ final class SettingsStore {
         didSet { defaults.set(streamingSpeed.rawValue, forKey: Key.streamingSpeed) }
     }
 
+    /// Who answers. The device unless the user says otherwise, because the real AI sends the
+    /// text of a note away.
+    var aiEngine: AIEngine {
+        didSet { defaults.set(aiEngine.rawValue, forKey: Key.aiEngine) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.appearance = defaults.string(forKey: Key.appearance)
@@ -44,5 +52,7 @@ final class SettingsStore {
             .flatMap(SummaryLength.init(rawValue:)) ?? .standard
         self.streamingSpeed = defaults.string(forKey: Key.streamingSpeed)
             .flatMap(StreamingSpeed.init(rawValue:)) ?? .natural
+        self.aiEngine = defaults.string(forKey: Key.aiEngine)
+            .flatMap(AIEngine.init(rawValue:)) ?? .onDevice
     }
 }

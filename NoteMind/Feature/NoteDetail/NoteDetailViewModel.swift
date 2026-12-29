@@ -29,7 +29,20 @@ final class NoteDetailViewModel {
 
     /// Surfaced as an alert; separate from `state` because an AI failure shouldn't
     /// replace a perfectly good note with an error screen.
-    private(set) var aiErrorMessage: String?
+    private(set) var aiFailure: AIFailure?
+
+    var aiErrorMessage: String? { aiFailure?.message }
+
+    struct AIFailure: Equatable {
+        let message: String
+        /// What can be tried again. `nil` when it wasn't a run that failed.
+        var action: AIActionBar.Action?
+        var canAnswerOnDevice = false
+    }
+
+    /// What the last run has to say besides its result: that the device answered instead of
+    /// the real AI, or that there was nothing to find.
+    private(set) var notice: String?
 
     let noteID: UUID
 
@@ -42,6 +55,8 @@ final class NoteDetailViewModel {
     private let toggleTask: ToggleTaskUseCase
 
     private var aiTask: Task<Void, Never>?
+    /// Tells the current run from a stopped one that is still finishing.
+    private var currentRun: UUID?
 
     init(
         noteID: UUID,
@@ -109,26 +124,38 @@ final class NoteDetailViewModel {
     // MARK: - Assistant
 
     /// Ask is not handled here — it presents a sheet, and navigation belongs to the view.
-    func perform(_ action: AIActionBar.Action) {
+    /// - Parameter engine: overrides the choice in Settings for this one run.
+    func perform(_ action: AIActionBar.Action, engine: AIEngine? = nil) {
         guard action != .ask, runningAction == nil, case .loaded(let note) = state else { return }
 
+        let run = UUID()
+        currentRun = run
         runningAction = action
+        notice = nil
         aiTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.runningAction = nil }
+            defer { if self.currentRun == run { self.runningAction = nil } }
             do {
                 switch action {
                 case .summarize:
-                    try await self.summarizeNote(note: note)
+                    let summary = try await self.summarizeNote(note: note, engine: engine)
+                    self.notice = summary.source.fallbackNotice
                 case .extractTasks:
-                    try await self.extractTasks(note: note)
+                    let found = try await self.extractTasks(note: note, engine: engine)
+                    self.notice = found.source.map(\.fallbackNotice) ?? "Nothing to do in this note."
                 case .ask:
                     break // handled by the view as a sheet presentation
                 }
             } catch is CancellationError {
                 // Leaving the screen mid-run is not a failure worth reporting.
             } catch {
-                self.aiErrorMessage = Self.message(for: error)
+                // After an ended login the login screen is already there.
+                let canRepeat = (error as? ServerError) != .loginEnded
+                self.aiFailure = AIFailure(
+                    message: Self.message(for: error),
+                    action: canRepeat ? action : nil,
+                    canAnswerOnDevice: canRepeat && error is ServerError
+                )
             }
         }
     }
@@ -137,6 +164,7 @@ final class NoteDetailViewModel {
     func cancelRunningAction() {
         aiTask?.cancel()
         aiTask = nil
+        currentRun = nil
         runningAction = nil
     }
 
@@ -144,12 +172,12 @@ final class NoteDetailViewModel {
         do {
             try toggleTask(id: taskID)
         } catch {
-            aiErrorMessage = Self.message(for: error)
+            aiFailure = AIFailure(message: Self.message(for: error))
         }
     }
 
     func dismissAIError() {
-        aiErrorMessage = nil
+        aiFailure = nil
     }
 
     // MARK: - Note

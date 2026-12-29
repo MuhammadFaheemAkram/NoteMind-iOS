@@ -1,0 +1,11 @@
+{
+  "status": 429,
+  "headers": {
+    "Retry-After": "43201"
+  },
+  "body": {
+    "detail": "The AI has reached its limit for today.",
+    "code": "DAILY_LIMIT_REACHED",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

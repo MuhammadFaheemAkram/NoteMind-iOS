@@ -84,17 +84,28 @@ struct NoteDetailView: View {
             isPresented: Binding(
                 get: { viewModel.aiErrorMessage != nil },
                 set: { if !$0 { viewModel.dismissAIError() } }
-            )
-        ) {
+            ),
+            presenting: viewModel.aiFailure
+        ) { failure in
+            if let action = failure.action {
+                Button("Try again") { viewModel.perform(action) }
+                if failure.canAnswerOnDevice {
+                    Button("Use this device") { viewModel.perform(action, engine: .onDevice) }
+                }
+            }
             Button("OK", role: .cancel) { viewModel.dismissAIError() }
-        } message: {
-            Text(viewModel.aiErrorMessage ?? "")
+        } message: { failure in
+            Text(failure.message)
         }
         .sheet(item: $router.presentedSheet) { sheet in
             switch sheet {
             case .askNote(let noteID):
                 AskNoteView(viewModel: AskNoteViewModel(environment: environment, noteID: noteID))
             }
+        }
+        .onChange(of: environment.loginStore.state) { _, state in
+            // A sheet lies above the login screen, which would come up behind it.
+            if case .loggedOut = state { router.presentedSheet = nil }
         }
         .task { await viewModel.start() }
         .onDisappear { viewModel.cancelRunningAction() }
@@ -123,13 +134,20 @@ struct NoteDetailView: View {
                 AIActionBar(
                     runningAction: viewModel.runningAction,
                     // Nothing to summarize, extract or ask about until there's a body.
-                    disabledActions: note.body.isBlank ? [.summarize, .extractTasks, .ask] : []
+                    disabledActions: note.body.isBlank ? [.summarize, .extractTasks, .ask] : [],
+                    onStop: { viewModel.cancelRunningAction() }
                 ) { action in
                     if action == .ask {
                         router.present(.askNote(noteID: viewModel.noteID))
                     } else {
                         viewModel.perform(action)
                     }
+                }
+
+                if let notice = viewModel.notice {
+                    Label(notice, systemImage: "info.circle")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.secondaryText)
                 }
 
                 SummaryPanel(
