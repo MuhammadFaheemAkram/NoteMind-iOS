@@ -141,7 +141,7 @@ struct ChatRepositoryTests {
         let note = try makeNote(notes)
 
         var streamed = ""
-        for try await chunk in ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .milliseconds(20)) {
+        for try await chunk in ai.ask(note: note, question: "When does the editor ship?", chunkDelay: .milliseconds(100)) {
             streamed += chunk.text
             if streamed.split(separator: " ").count >= 3 { break }
         }
@@ -153,7 +153,8 @@ struct ChatRepositoryTests {
         #expect(history.count == 2)
         #expect(history[0].role == .user)
         #expect(history[1].role == .assistant)
-        #expect(history[1].text == streamed)
+        // One more chunk can arrive between the last one that was read and the stop.
+        #expect(history[1].text.hasPrefix(streamed))
         // Partial, not the whole answer.
         #expect(history[1].text.count < NoteQA().answer(to: "When does the editor ship?", in: body).count)
     }
