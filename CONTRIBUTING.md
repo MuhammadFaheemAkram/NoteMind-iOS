@@ -5,7 +5,7 @@ that teaches something clearly is as welcome as one that fixes a bug.
 
 ## Getting set up
 
-Requires **Xcode 16 or newer** (developed on Xcode 26) and an iOS 17+ simulator.
+Requires **Xcode 26 or newer** and an iOS 17+ simulator.
 
 ```bash
 git clone https://github.com/<your-account>/NoteMind.git

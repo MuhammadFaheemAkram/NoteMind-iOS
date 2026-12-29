@@ -188,7 +188,7 @@ whole UI.
 
 ## How to run
 
-Requires **Xcode 16 or newer** (developed on Xcode 26) and an iOS 17+ simulator or device.
+Requires **Xcode 26 or newer** and an iOS 17+ simulator or device.
 
 ```bash
 open NoteMind.xcodeproj
