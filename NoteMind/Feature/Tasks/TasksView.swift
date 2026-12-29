@@ -94,7 +94,7 @@ struct TasksView: View {
 
 #Preview {
     let environment = AppEnvironment.preview(seeded: false)
-    let note = try? environment.createNote(
+    let note = try? environment.deviceNotes.createNote(
         title: "Sprint planning",
         body: """
         TODO: write the migration note for the schema change.

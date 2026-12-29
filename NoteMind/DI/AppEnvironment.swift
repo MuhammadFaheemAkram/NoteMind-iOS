@@ -19,6 +19,9 @@ final class AppEnvironment {
     let clock: any AppClock
     let modelContainer: ModelContainer
     let noteRepository: any NoteRepository
+    /// The notes on this device, without the account. Screens change notes with the use cases;
+    /// previews and the demo library write here.
+    let deviceNotes: SwiftDataNoteRepository
     let aiRepository: any AIRepository
 
     /// The engine on the device and the real AI, behind one protocol. See `docs/AI_ENGINE.md`.
@@ -50,6 +53,7 @@ final class AppEnvironment {
     let signUp: SignUpUseCase
     let logIn: LogInUseCase
     let logOut: LogOutUseCase
+    let deleteAccount: DeleteAccountUseCase
 
     // MARK: AI use cases
 
@@ -63,6 +67,10 @@ final class AppEnvironment {
     let askNote: AskNoteUseCase
     let loadChatHistory: LoadChatHistoryUseCase
     let clearChat: ClearChatUseCase
+    let askMyNotes: AskMyNotesUseCase
+    let rateAnswer: RateAnswerUseCase
+    let allowAskMyNotes: AllowAskMyNotesUseCase
+    let chooseEngine: ChooseEngineUseCase
 
     init(
         settingsStore: SettingsStore,
@@ -80,11 +88,6 @@ final class AppEnvironment {
         self.loginStore = loginStore
         self.aiService = aiService
 
-        let accountRepository = ServerAccountRepository(api: api, logins: loginStore)
-        self.signUp = SignUpUseCase(repository: accountRepository)
-        self.logIn = LogInUseCase(repository: accountRepository)
-        self.logOut = LogOutUseCase(repository: accountRepository)
-
         self.clock = clock
         self.isUsingEphemeralStore = isUsingEphemeralStore
 
@@ -92,11 +95,34 @@ final class AppEnvironment {
         // cascade delete, so a write in one has to republish the other.
         let broadcaster = StoreChangeBroadcaster()
 
-        let noteRepository = SwiftDataNoteRepository(
+        let deviceNotes = SwiftDataNoteRepository(
             container: modelContainer,
             broadcaster: broadcaster,
             clock: clock
         )
+        self.deviceNotes = deviceNotes
+        // A build without a server has no account, so there the device is all there is.
+        let noteRepository: any NoteRepository = server.isConfigured
+            ? ServerFirstNoteRepository(
+                device: deviceNotes, account: AccountNotes(api: api), logins: loginStore, clock: clock
+            )
+            : deviceNotes
+
+        let accountRepository = ServerAccountRepository(
+            api: api, logins: loginStore, device: deviceNotes, settings: settingsStore
+        )
+        self.signUp = SignUpUseCase(repository: accountRepository)
+        self.logIn = LogInUseCase(repository: accountRepository)
+        self.logOut = LogOutUseCase(repository: accountRepository)
+        self.deleteAccount = DeleteAccountUseCase(repository: accountRepository)
+
+        let askRepository = ServerAskRepository(api: api, device: deviceNotes)
+        let allowAskMyNotes = AllowAskMyNotesUseCase(repository: askRepository, settings: settingsStore)
+        self.askMyNotes = AskMyNotesUseCase(repository: askRepository)
+        self.rateAnswer = RateAnswerUseCase(repository: askRepository)
+        self.allowAskMyNotes = allowAskMyNotes
+        self.chooseEngine = ChooseEngineUseCase(allowAskMyNotes: allowAskMyNotes, settings: settingsStore)
+
         let aiRepository = SwiftDataAIRepository(
             container: modelContainer,
             service: aiService,
@@ -170,7 +196,7 @@ final class AppEnvironment {
         let work = try addTag(name: "Work", existingTagCount: 0)
         let ideas = try addTag(name: "Ideas", existingTagCount: 1)
 
-        let planning = try createNote(
+        let planning = try deviceNotes.createNote(
             title: "Sprint planning",
             body: """
             We agreed to ship the editor this week.
@@ -180,7 +206,7 @@ final class AppEnvironment {
             """,
             tagIDs: [work.id]
         )
-        try createNote(
+        try deviceNotes.createNote(
             title: "Reading list",
             body: "Structured concurrency talk from WWDC. The SwiftData deep dive. Notes on extractive summarization.",
             tagIDs: [ideas.id]

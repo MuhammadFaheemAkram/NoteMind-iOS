@@ -51,6 +51,17 @@ struct NotesListView: View {
                 .accessibilityLabel("New note")
             }
         }
+        .alert(
+            "The note is still here",
+            isPresented: Binding(
+                get: { viewModel.errorMessage != nil },
+                set: { if !$0 { viewModel.dismissError() } }
+            )
+        ) {
+            Button("OK", role: .cancel) { viewModel.dismissError() }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
         .task { await viewModel.start() }
     }
 
@@ -142,11 +153,14 @@ struct NotesListView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) {
-                        viewModel.delete(noteID: note.id)
+                    // Without the destructive role: with it, the row goes away at once, also when
+                    // the server can't be reached and the note stays.
+                    Button {
+                        Task { await viewModel.delete(noteID: note.id) }
                     } label: {
                         Label("Delete", systemImage: "trash")
                     }
+                    .tint(Theme.Palette.destructive)
                 }
             }
         }

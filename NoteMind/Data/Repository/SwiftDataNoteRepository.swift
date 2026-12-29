@@ -100,13 +100,21 @@ final class SwiftDataNoteRepository: NoteRepository {
     }
 
     @discardableResult
-    func createNote(title: String, body: String, tagIDs: [UUID]) throws -> Note {
-        let now = clock.now
+    func createNote(id: UUID = UUID(), title: String, body: String, tagIDs: [UUID]) throws -> Note {
+        try createNote(id: id, title: title, body: body, tagIDs: tagIDs, at: clock.now, serverID: nil)
+    }
+
+    @discardableResult
+    func createNote(
+        id: UUID, title: String, body: String, tagIDs: [UUID], at date: Date, serverID: String?
+    ) throws -> Note {
         let entity = NoteEntity(
+            id: id,
             title: title.trimmed,
             noteBody: body,
-            createdAt: now,
-            updatedAt: now,
+            createdAt: date,
+            updatedAt: date,
+            serverID: serverID,
             tags: try tagEntities(ids: tagIDs)
         )
         context.insert(entity)
@@ -116,11 +124,19 @@ final class SwiftDataNoteRepository: NoteRepository {
     }
 
     func updateNote(id: UUID, title: String, body: String, tagIDs: [UUID]) throws {
+        try updateNote(id: id, title: title, body: body, tagIDs: tagIDs, at: clock.now, serverID: nil)
+    }
+
+    /// - Parameter serverID: set when the server has this note now.
+    func updateNote(
+        id: UUID, title: String, body: String, tagIDs: [UUID], at date: Date, serverID: String?
+    ) throws {
         guard let entity = try noteEntity(id: id) else { throw AppError.notFound }
         entity.title = title.trimmed
         entity.noteBody = body
         entity.tags = try tagEntities(ids: tagIDs)
-        entity.updatedAt = clock.now
+        entity.updatedAt = date
+        if let serverID { entity.serverID = serverID }
         try save()
         broadcaster.storeDidChange()
     }
@@ -130,6 +146,86 @@ final class SwiftDataNoteRepository: NoteRepository {
         context.delete(entity)
         try save()
         broadcaster.storeDidChange()
+    }
+
+    // MARK: - The copy of the account
+
+    /// Nothing that could belong to somebody.
+    func isEmpty() throws -> Bool {
+        try fetch(FetchDescriptor<NoteEntity>()).isEmpty && fetch(FetchDescriptor<TagEntity>()).isEmpty
+    }
+
+    func accountNote(id: UUID) throws -> AccountNote? {
+        try noteEntity(id: id).map(Self.accountNote)
+    }
+
+    /// - Parameter onlyUnsaved: without the ones that are in the account already.
+    func accountNotes(onlyUnsaved: Bool) throws -> [AccountNote] {
+        try fetch(FetchDescriptor<NoteEntity>())
+            .filter { !onlyUnsaved || $0.serverID == nil }
+            .map(Self.accountNote)
+    }
+
+    /// Which note on this device the server means. `nil` for a note that came later, from
+    /// another phone.
+    func noteID(ofServerID serverID: String) throws -> UUID? {
+        try fetch(FetchDescriptor<NoteEntity>(predicate: #Predicate { $0.serverID == serverID })).first?.id
+    }
+
+    /// Makes the device the same as the account. A note that is already here keeps its tags,
+    /// tasks, summary and conversation.
+    func replaceNotes(with notes: [AccountNote]) throws {
+        var old: [String: NoteEntity] = [:]
+        for entity in try fetch(FetchDescriptor<NoteEntity>()) { old[Self.serverID(of: entity)] = entity }
+
+        for note in notes {
+            if let entity = old.removeValue(forKey: note.id) {
+                entity.title = note.title
+                entity.noteBody = note.body
+                entity.createdAt = note.createdAt
+                entity.updatedAt = note.updatedAt
+                entity.serverID = note.id
+            } else {
+                context.insert(NoteEntity(
+                    id: UUID(uuidString: note.id) ?? UUID(),
+                    title: note.title,
+                    noteBody: note.body,
+                    createdAt: note.createdAt,
+                    updatedAt: note.updatedAt,
+                    serverID: note.id
+                ))
+            }
+        }
+        // Gone from the account, so deleted on another phone. A note that never got there is
+        // only here, and stays.
+        for entity in old.values where entity.serverID != nil { context.delete(entity) }
+        try save()
+        broadcaster.storeDidChange()
+    }
+
+    /// Everything goes: the notes with all that hangs on them, and the tags.
+    func removeEverything() throws {
+        for note in try fetch(FetchDescriptor<NoteEntity>()) { context.delete(note) }
+        for tag in try fetch(FetchDescriptor<TagEntity>()) { context.delete(tag) }
+        try save()
+        broadcaster.storeDidChange()
+    }
+
+    /// The id that a note has, or will have, in the account. In small letters, like Android's.
+    static func newServerID(for id: UUID) -> String { id.uuidString.lowercased() }
+
+    private static func serverID(of entity: NoteEntity) -> String {
+        entity.serverID ?? newServerID(for: entity.id)
+    }
+
+    private static func accountNote(_ entity: NoteEntity) -> AccountNote {
+        AccountNote(
+            id: serverID(of: entity),
+            title: entity.title,
+            body: entity.noteBody,
+            createdAt: entity.createdAt,
+            updatedAt: entity.updatedAt
+        )
     }
 
     // MARK: - Tags

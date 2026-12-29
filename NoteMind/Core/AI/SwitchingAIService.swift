@@ -47,4 +47,20 @@ struct SwitchingAIService: AIService {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+
+    func findTasks(in note: Note, options: AIRunOptions) async throws -> FoundTasks {
+        guard options.engine == .server else {
+            return try await onDevice.findTasks(in: note, options: options)
+        }
+        do {
+            return try await server.findTasks(in: note, options: options)
+        } catch {
+            guard let reason = (error as? ServerError)?.fallbackReason else { throw error }
+            let found = try await onDevice.findTasks(in: note, options: options)
+            return FoundTasks(
+                tasks: found.tasks,
+                source: found.source.map { _ in AnswerSource(engine: .onDevice, fallbackReason: reason) }
+            )
+        }
+    }
 }

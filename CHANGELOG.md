@@ -17,14 +17,25 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A Stop button for Summarize and Extract Tasks. Stop also stops the AI on the server.
 - "Try again" and "Answer on this device" after an error.
 
+- **Notes in the account.** A login fetches them, and brings the notes along that were written
+  before. New, edit and delete go to the server first, and are refused without a connection.
+- **Ask my notes**, a new tab: questions about all notes, with the notes the answer came from,
+  follow-up questions, Stop, and a thumb up or down. Off until it is switched on in Settings.
+- **Tasks with dates.** The real AI finds the day, or shows the words of the note when there is no
+  exact day.
+- Delete the account in Settings. Another login on the same device asks before it removes the notes.
+
 ### Changed
+- Who logged in with a build from before the notes were in the account has to log in once more.
+- Deleting a note can fail now. The list then stays as it is and shows a message.
 - `AIService` returns a stream that can fail (`AsyncThrowingStream`) and says who answered. A
   broken or stopped summary is never saved as a finished one, and a broken answer isn't saved.
 - The app is no longer free of network code. SECURITY.md has what is sent, and when.
-- With the real AI, ticked tasks stay when Extract Tasks runs again, because it words them
-  differently every time.
+- Extract Tasks finds an old task again by its place in the note, and not only by its words. So a
+  ticked task stays ticked, also when the real AI words it differently.
 
 ### Fixed
+- The text of a very long note was not shown at all, because one text view got too tall for iOS.
 - Seven tests need Apple's word analysis, which the simulators of iOS 27 don't have. They are
   skipped there.
 

@@ -52,11 +52,37 @@ typealias AIStream = AsyncThrowingStream<AIPiece, any Error>
 /// Cancelling the consuming task ends the stream and stops the work behind it.
 protocol AIService: Sendable {
     func run(_ capability: AICapability, on note: Note, options: AIRunOptions) -> AIStream
+
+    /// The things to do in a note, all at once: they are only useful complete.
+    func findTasks(in note: Note, options: AIRunOptions) async throws -> FoundTasks
 }
 
 extension AIService {
     /// Convenience for callers that drain the stream and don't care about pacing.
     func run(_ capability: AICapability, on note: Note) -> AIStream {
         run(capability, on: note, options: AIRunOptions())
+    }
+
+    /// For an engine that knows no dates and no quotes: one task on each line.
+    func findTasks(in note: Note, options: AIRunOptions) async throws -> FoundTasks {
+        let answer = try await run(.extractTasks, on: note, options: options).wholeAnswer()
+        return FoundTasks(tasks: answer.text.nonEmptyLines.map { FoundTask(text: $0) }, source: answer.source)
+    }
+}
+
+extension AsyncThrowingStream<AIPiece, any Error> {
+
+    /// The whole stream as one text. The source is `nil` when nothing came.
+    ///
+    /// Cancelling ends the loop as if the answer were complete, so that is checked at the end.
+    func wholeAnswer() async throws -> (text: String, source: AnswerSource?) {
+        var text = ""
+        var source: AnswerSource?
+        for try await piece in self {
+            text += piece.text
+            source = piece.source
+        }
+        try Task.checkCancellation()
+        return (text, source)
     }
 }

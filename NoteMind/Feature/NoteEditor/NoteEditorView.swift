@@ -35,11 +35,19 @@ struct NoteEditorView: View {
         .background(Theme.Palette.background)
         .navigationTitle(viewModel.navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        // What is typed now would not be saved, and leaving now would hide that saving failed.
+        .disabled(viewModel.isSaving)
+        .navigationBarBackButtonHidden(viewModel.isSaving)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Save") { viewModel.save() }
-                    .fontWeight(.semibold)
-                    .disabled(!viewModel.canSave)
+                if viewModel.isSaving {
+                    ProgressView()
+                        .accessibilityLabel("Saving")
+                } else {
+                    Button("Save") { Task { await viewModel.save() } }
+                        .fontWeight(.semibold)
+                        .disabled(!viewModel.canSave)
+                }
             }
             ToolbarItem(placement: .keyboard) {
                 HStack {

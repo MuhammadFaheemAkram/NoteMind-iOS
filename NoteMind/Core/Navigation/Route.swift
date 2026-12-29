@@ -27,6 +27,7 @@ enum SheetRoute: Hashable, Identifiable, Sendable {
 enum AppTab: String, CaseIterable, Identifiable, Sendable {
     case notes
     case tasks
+    case ask
     case settings
 
     var id: String { rawValue }
@@ -35,6 +36,7 @@ enum AppTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .notes: "Notes"
         case .tasks: "Tasks"
+        case .ask: "Ask"
         case .settings: "Settings"
         }
     }
@@ -43,6 +45,7 @@ enum AppTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .notes: "note.text"
         case .tasks: "checklist"
+        case .ask: "text.magnifyingglass"
         case .settings: "gearshape"
         }
     }

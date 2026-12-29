@@ -171,25 +171,22 @@ struct NotesListViewModelTests {
         let note = try repository.createNote(title: "Doomed", body: "", tagIDs: [])
 
         try await withStartedViewModel(repository) { viewModel in
-            viewModel.delete(noteID: note.id)
+            await viewModel.delete(noteID: note.id)
             await waitUntil { viewModel.state == .empty }
 
             #expect(viewModel.state == .empty)
         }
     }
 
-    @Test("Deleting a note that's already gone surfaces an error state")
+    @Test("A delete that fails says so, and leaves the list alone")
     func deleteFailureShowsError() async throws {
         let repository = try TestFactory.makeRepository()
 
         try await withStartedViewModel(repository) { viewModel in
-            viewModel.delete(noteID: UUID())
+            await viewModel.delete(noteID: UUID())
 
-            guard case .error(let message) = viewModel.state else {
-                Issue.record("Expected error state, got \(viewModel.state)")
-                return
-            }
-            #expect(!message.isEmpty)
+            #expect(viewModel.errorMessage?.isEmpty == false)
+            #expect(viewModel.state == .empty)
         }
     }
 }

@@ -24,6 +24,13 @@ final class NoteEntity {
     var createdAt: Date
     var updatedAt: Date
 
+    /// The id of this note in the account, exactly as the server has it: iOS writes a UUID in
+    /// capitals and Android doesn't, and the server would take those for two notes.
+    ///
+    /// `nil` means that the note is not in the account yet. Optional, so that SwiftData opens an
+    /// older store without a migration plan.
+    var serverID: String?
+
     /// Many-to-many with `TagEntity`. The inverse is declared here only — SwiftData
     /// derives the other side. Deleting a note nullifies the link and leaves the tag
     /// in the library, which is the behaviour you want for shared labels.
@@ -47,6 +54,7 @@ final class NoteEntity {
         noteBody: String,
         createdAt: Date,
         updatedAt: Date,
+        serverID: String? = nil,
         tags: [TagEntity] = [],
         summary: NoteSummaryEntity? = nil,
         generatedTasks: [GeneratedTaskEntity] = [],
@@ -57,6 +65,7 @@ final class NoteEntity {
         self.noteBody = noteBody
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.serverID = serverID
         self.tags = tags
         self.summary = summary
         self.generatedTasks = generatedTasks

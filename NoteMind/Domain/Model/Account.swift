@@ -21,6 +21,20 @@ enum AccountState: Sendable, Equatable {
     ///   - hasEnded: the server ended the login, not the user.
     case loggedOut(lastUser: User?, hasEnded: Bool)
     case loggedIn(User)
+
+    /// Whose notes are on this device.
+    var user: User? {
+        switch self {
+        case .noServer: nil
+        case .loggedOut(let lastUser, _): lastUser
+        case .loggedIn(let user): user
+        }
+    }
+}
+
+/// The user has to say yes first, because the notes of `owner` would be removed.
+struct NotesOfSomebodyElse: Error, Equatable {
+    let owner: User
 }
 
 /// The same rules as the server and the Android app, so that a mistake shows before a request.

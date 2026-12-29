@@ -33,10 +33,14 @@ final class NoteEditorViewModel {
     private(set) var selectedTagIDs: Set<UUID> = []
     private(set) var errorMessage: String?
     private(set) var didSave = false
+    private(set) var isSaving = false
+
+    /// Stays the same when saving fails, so that a second try makes no second note.
+    private let newNoteID = UUID()
 
     /// Nothing to save until there is some text — an entirely blank note is noise.
     var canSave: Bool {
-        !(title.isBlank && body.isBlank)
+        !(title.isBlank && body.isBlank) && !isSaving
     }
 
     var navigationTitle: String {
@@ -105,15 +109,17 @@ final class NoteEditorViewModel {
         }
     }
 
-    func save() {
+    func save() async {
         guard canSave else { return }
+        isSaving = true
+        defer { isSaving = false }
         do {
             let tagIDs = Array(selectedTagIDs)
             switch mode {
             case .new:
-                try createNote(title: title, body: body, tagIDs: tagIDs)
+                try await createNote(id: newNoteID, title: title, body: body, tagIDs: tagIDs)
             case .existing(let noteID):
-                try updateNote(id: noteID, title: title, body: body, tagIDs: tagIDs)
+                try await updateNote(id: noteID, title: title, body: body, tagIDs: tagIDs)
             }
             didSave = true
         } catch {

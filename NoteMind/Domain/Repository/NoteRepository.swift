@@ -27,12 +27,17 @@ protocol NoteRepository {
 
     func note(id: UUID) throws -> Note?
 
+    // With an account, these three go to the server first, and throw when it can't be reached.
+    // Then nothing has changed on the device either.
+
+    /// - Parameter id: chosen by the caller, and the same again after a failure. The server may
+    ///   have the note although its answer got lost, and with a new id there would be two.
     @discardableResult
-    func createNote(title: String, body: String, tagIDs: [UUID]) throws -> Note
+    func createNote(id: UUID, title: String, body: String, tagIDs: [UUID]) async throws -> Note
 
-    func updateNote(id: UUID, title: String, body: String, tagIDs: [UUID]) throws
+    func updateNote(id: UUID, title: String, body: String, tagIDs: [UUID]) async throws
 
-    func deleteNote(id: UUID) throws
+    func deleteNote(id: UUID) async throws
 
     /// Returns the existing tag when one already matches `name` case-insensitively,
     /// so the same tag is never created twice.

@@ -26,11 +26,11 @@ protocol AIRepository {
     @discardableResult
     func summarize(note: Note, maxPoints: Int, engine: AIEngine) async throws -> NoteSummary
 
-    /// Runs Extract Tasks and reconciles the result with what's already stored: tasks whose
-    /// text still appears keep their `isDone`, tasks that no longer appear are removed.
+    /// Runs Extract Tasks and reconciles the result with what's already stored: tasks that are
+    /// found again keep their `isDone`, tasks that no longer appear are removed. See
+    /// `TaskMatching` for when two tasks are the same.
     ///
-    /// The real AI words the same task differently every time, so with it a ticked task is
-    /// kept even when its text doesn't appear again.
+    /// With the real AI, a ticked task is kept even when it isn't found again.
     @discardableResult
     func extractTasks(from note: Note, engine: AIEngine) async throws -> TaskExtraction
 

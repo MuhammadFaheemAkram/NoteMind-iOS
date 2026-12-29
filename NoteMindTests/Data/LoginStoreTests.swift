@@ -66,6 +66,28 @@ struct LoginStoreTests {
         #expect(self.store(defaults, vault).state == .loggedOut(lastUser: TestFactory.sara, hasEnded: true))
     }
 
+    @Test("A login from before the notes were in the account has to be done again")
+    func loginWithoutNotes() throws {
+        let (defaults, vault) = (TestFactory.defaults(), MemoryVault())
+        try store(defaults, vault).save(login)
+        defaults.removeObject(forKey: "account.hasFetchedNotes")
+
+        #expect(store(defaults, vault).state == .loggedOut(lastUser: TestFactory.sara, hasEnded: true))
+        #expect(vault.read() == nil)
+    }
+
+    @Test("A forgotten user is gone after a restart too")
+    func forgets() throws {
+        let (defaults, vault) = (TestFactory.defaults(), MemoryVault())
+        let store = store(defaults, vault)
+        try store.save(login)
+        store.forgetUser()
+
+        #expect(store.state == .loggedOut(lastUser: nil, hasEnded: false))
+        #expect(self.store(defaults, vault).state == store.state)
+        #expect(vault.read() == nil)
+    }
+
     @Test("Late news about an old login doesn't touch the new one")
     func newerLogin() throws {
         let store = store(TestFactory.defaults(), MemoryVault())

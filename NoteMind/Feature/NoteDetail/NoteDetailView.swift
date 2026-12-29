@@ -48,21 +48,26 @@ struct NoteDetailView: View {
         .toolbar {
             if case .loaded = viewModel.state {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            router.push(.noteEditor(noteID: viewModel.noteID))
+                    if viewModel.isDeleting {
+                        ProgressView()
+                            .accessibilityLabel("Deleting")
+                    } else {
+                        Menu {
+                            Button {
+                                router.push(.noteEditor(noteID: viewModel.noteID))
+                            } label: {
+                                Label("Edit", systemImage: "square.and.pencil")
+                            }
+                            Button(role: .destructive) {
+                                isConfirmingDelete = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
                         } label: {
-                            Label("Edit", systemImage: "square.and.pencil")
+                            Image(systemName: "ellipsis.circle")
                         }
-                        Button(role: .destructive) {
-                            isConfirmingDelete = true
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
+                        .accessibilityLabel("Note actions")
                     }
-                    .accessibilityLabel("Note actions")
                 }
             }
         }
@@ -72,12 +77,25 @@ struct NoteDetailView: View {
             titleVisibility: .visible
         ) {
             Button("Delete", role: .destructive) {
-                viewModel.delete()
-                router.pop()
+                Task { await viewModel.delete() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Its summary and tasks go with it. This can't be undone.")
+        }
+        .alert(
+            "The note is still here",
+            isPresented: Binding(
+                get: { viewModel.deleteErrorMessage != nil },
+                set: { if !$0 { viewModel.dismissDeleteError() } }
+            )
+        ) {
+            Button("OK", role: .cancel) { viewModel.dismissDeleteError() }
+        } message: {
+            Text(viewModel.deleteErrorMessage ?? "")
+        }
+        .onChange(of: viewModel.didDelete) { _, didDelete in
+            if didDelete { router.pop() }
         }
         .alert(
             "The assistant stopped",
@@ -123,10 +141,15 @@ struct NoteDetailView: View {
                         .font(Theme.Typography.body)
                         .foregroundStyle(Theme.Palette.secondaryText)
                 } else {
-                    Text(note.body)
-                        .font(Theme.Typography.body)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // One text of a very long note is too tall for iOS, which then draws nothing.
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(note.body.pieces().enumerated()), id: \.offset) { _, piece in
+                            Text(piece)
+                                .font(Theme.Typography.body)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
 
                 Divider()
@@ -225,7 +248,7 @@ struct NoteDetailView: View {
 #Preview {
     let environment = AppEnvironment.preview(seeded: false)
     let tag = try? environment.addTag(name: "Work", existingTagCount: 0)
-    let note = try? environment.createNote(
+    let note = try? environment.deviceNotes.createNote(
         title: "Sprint planning",
         body: """
         We agreed to ship the editor this week.

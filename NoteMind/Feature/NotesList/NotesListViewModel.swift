@@ -23,6 +23,10 @@ final class NotesListViewModel {
     private(set) var state: NotesState = .loading
     private(set) var tags: [Tag] = []
 
+    /// A note that could not be deleted. Not a `state`, because the notes are still there to
+    /// read.
+    private(set) var errorMessage: String?
+
     /// Set by the search field; re-filters the already-loaded notes on every keystroke.
     /// No debounce: filtering an in-memory array costs nothing, and a delay here would
     /// only make typing feel laggy.
@@ -86,12 +90,16 @@ final class NotesListViewModel {
         }
     }
 
-    func delete(noteID: UUID) {
+    func delete(noteID: UUID) async {
         do {
-            try deleteNote(id: noteID)
+            try await deleteNote(id: noteID)
         } catch {
-            state = .error(message(for: error))
+            errorMessage = message(for: error)
         }
+    }
+
+    func dismissError() {
+        errorMessage = nil
     }
 
     func selectTag(_ tagID: UUID?) {

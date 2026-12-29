@@ -13,8 +13,12 @@ struct SettingsView: View {
 
     @State private var isConfirmingClear = false
     @State private var isConfirmingLogOut = false
-    @State private var errorMessage: String?
-    @State private var didClear = false
+    @State private var isDeletingAccount = false
+    @State private var viewModel: SettingsViewModel
+
+    init(viewModel: SettingsViewModel) {
+        _viewModel = State(wrappedValue: viewModel)
+    }
 
     var body: some View {
         @Bindable var settings = environment.settingsStore
@@ -37,14 +41,15 @@ struct SettingsView: View {
                 }
             }
 
-            if case .loggedIn(let user) = environment.loginStore.state {
+            if let user = viewModel.user {
                 Section {
                     LabeledContent(user.name, value: user.email)
                     Button("Log out") { isConfirmingLogOut = true }
+                    Button("Delete my account", role: .destructive) { isDeletingAccount = true }
                 } header: {
                     Text("Account")
                 } footer: {
-                    Text("Your notes are only on this device, and stay here when you log out.")
+                    Text("Your notes are saved in your account, and this device keeps a copy to read without a connection. Tasks, tags, summaries and conversations are only on this device.")
                 }
             }
 
@@ -71,9 +76,9 @@ struct SettingsView: View {
                 Text("Rename, recolour or remove the tags you've created.")
             }
 
-            if hasServer {
+            if viewModel.hasServer {
                 Section {
-                    Picker("Who answers", selection: $settings.aiEngine) {
+                    Picker("Who answers", selection: engine) {
                         ForEach(AIEngine.allCases) { engine in
                             Text(engine.title).tag(engine)
                         }
@@ -84,6 +89,17 @@ struct SettingsView: View {
                     Text("Who answers")
                 } footer: {
                     Text("On this device: simple answers, and nothing is sent. Real AI: when you use the assistant, the text of that note and your question go to your NoteMind server, and from there to Google Gemini. On its free plan, Google may use them to improve its products, so don't use private notes. When the server can't be reached, this device answers.")
+                }
+
+                Section {
+                    Toggle("Ask all my notes", isOn: asksMyNotes)
+                        .disabled(!viewModel.canChangeAsk)
+                } header: {
+                    Text("Ask my notes")
+                } footer: {
+                    Text(viewModel.engine == .server
+                        ? "The server sends all your notes to Google Gemini, now and after every change, to prepare them for your questions. On the free plan of Gemini, don't do this with private notes. Switching this off deletes what was prepared and your old questions, and not your notes."
+                        : "Choose Real AI first.")
                 }
             }
 
@@ -135,44 +151,60 @@ struct SettingsView: View {
             isPresented: $isConfirmingClear,
             titleVisibility: .visible
         ) {
-            Button("Clear", role: .destructive) { clearAIHistory() }
+            Button("Clear", role: .destructive) { viewModel.clearHistory() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Summaries, extracted tasks and conversations are all removed. This can't be undone.")
         }
         .confirmationDialog("Log out?", isPresented: $isConfirmingLogOut, titleVisibility: .visible) {
             Button("Log out", role: .destructive) {
-                Task { await environment.logOut() }
+                Task { await viewModel.logOut() }
             }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your notes are saved in your account. They stay on this device too, with your tasks and conversations, until somebody else logs in here.")
         }
         .alert(
-            "Couldn't clear",
+            viewModel.failure?.title ?? "",
             isPresented: Binding(
-                get: { errorMessage != nil },
-                set: { if !$0 { errorMessage = nil } }
+                get: { viewModel.failure != nil },
+                set: { if !$0 { viewModel.dismissFailure() } }
             )
         ) {
-            Button("OK", role: .cancel) { errorMessage = nil }
+            Button("OK", role: .cancel) { viewModel.dismissFailure() }
         } message: {
-            Text(errorMessage ?? "")
+            Text(viewModel.failure?.message ?? "")
         }
-        .alert("AI history cleared", isPresented: $didClear) {
-            Button("OK", role: .cancel) {}
+        .alert(
+            "AI history cleared",
+            isPresented: Binding(
+                get: { viewModel.didClearHistory },
+                set: { if !$0 { viewModel.dismissCleared() } }
+            )
+        ) {
+            Button("OK", role: .cancel) { viewModel.dismissCleared() }
+        }
+        .sheet(isPresented: $isDeletingAccount) {
+            DeleteAccountView(viewModel: DeleteAccountViewModel(deleteAccount: environment.deleteAccount))
+        }
+        .onChange(of: environment.loginStore.state) { _, state in
+            // A sheet lies above the login screen, which would come up behind it.
+            if case .loggedOut = state { isDeletingAccount = false }
         }
     }
 
-    private var hasServer: Bool {
-        environment.loginStore.state != .noServer
+    private var engine: Binding<AIEngine> {
+        Binding(
+            get: { viewModel.engine },
+            set: { engine in Task { await viewModel.choose(engine) } }
+        )
     }
 
-    private func clearAIHistory() {
-        do {
-            try environment.clearAIHistory()
-            didClear = true
-        } catch {
-            errorMessage = (error as? AppError)?.errorDescription ?? error.localizedDescription
-        }
+    private var asksMyNotes: Binding<Bool> {
+        Binding(
+            get: { viewModel.asksMyNotes },
+            set: { isOn in Task { await viewModel.setAsksMyNotes(isOn) } }
+        )
     }
 }
 
@@ -189,7 +221,7 @@ private extension Bundle {
 #Preview {
     let environment = AppEnvironment.preview()
     return NavigationStack {
-        SettingsView()
+        SettingsView(viewModel: SettingsViewModel(environment: environment))
     }
     .environment(environment)
     .environment(Router())

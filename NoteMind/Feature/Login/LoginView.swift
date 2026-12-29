@@ -33,6 +33,21 @@ struct LoginView: View {
             .scrollDismissesKeyboard(.interactively)
             .disabled(viewModel.isWorking)
             .navigationTitle(viewModel.isSignUp ? "Make an account" : "Log in to NoteMind")
+            .alert(
+                "Remove the notes of \(viewModel.ownerToRemove?.name ?? "")?",
+                isPresented: Binding(
+                    get: { viewModel.ownerToRemove != nil },
+                    set: { if !$0 { viewModel.keepNotes() } }
+                ),
+                presenting: viewModel.ownerToRemove
+            ) { _ in
+                Button("Remove and go on", role: .destructive) {
+                    Task { await viewModel.submit(mayRemoveNotes: true) }
+                }
+                Button("Keep them", role: .cancel) { viewModel.keepNotes() }
+            } message: { owner in
+                Text("The notes on this device belong to \(owner.email). What is saved in that account stays there. But tasks, tags, summaries and conversations are only here, and are removed for ever when you log in with another account.")
+            }
         }
     }
 
@@ -40,6 +55,10 @@ struct LoginView: View {
         Section {
             if let user = viewModel.endedUser {
                 Text("Your login has ended. Log in again as \(user.email) to go on where you were.")
+            } else if let owner = viewModel.owner {
+                Text("The notes of \(owner.email) are still on this device.")
+            } else if viewModel.bringsNotes {
+                Text("The notes on this device go into your account.")
             } else {
                 Text("Your notes, with an assistant.")
             }
@@ -97,7 +116,7 @@ struct LoginView: View {
 
     private var privacy: some View {
         Section {
-            Text("For now, please write only made-up notes. The real AI runs on the free plan of Google Gemini, and Google may use what is sent to improve its products.")
+            Text("Your notes are saved on the NoteMind server. For now, please write only made-up notes. The real AI runs on the free plan of Google Gemini, and Google may use what is sent to improve its products.")
                 .font(Theme.Typography.snippet)
         }
     }

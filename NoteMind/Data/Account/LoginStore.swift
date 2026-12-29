@@ -19,6 +19,8 @@ final class LoginStore {
     private enum Key {
         static let user = "account.user"
         static let hasEnded = "account.hasEnded"
+        /// Every login since the notes are in the account has fetched them first.
+        static let hasFetchedNotes = "account.hasFetchedNotes"
     }
 
     private(set) var state: AccountState
@@ -39,6 +41,12 @@ final class LoginStore {
             state = .loggedOut(lastUser: nil, hasEnded: false)
             return
         }
+        // A login from before that. The notes are only here, and the next login saves them.
+        guard defaults.bool(forKey: Key.hasFetchedNotes) else {
+            vault.clear()
+            state = .loggedOut(lastUser: user, hasEnded: true)
+            return
+        }
         // Not readable is not the same as gone: before the first unlock after a restart, the
         // Keychain is closed. Then the first request finds out.
         let hasTokens: Bool
@@ -57,10 +65,12 @@ final class LoginStore {
         return Login(user: user, tokens: tokens)
     }
 
+    /// Call it last: the notes of this user have to be on the device already.
     func save(_ login: Login) throws {
         try vault.write(login.tokens)
         defaults.set(try JSONEncoder().encode(login.user), forKey: Key.user)
         defaults.removeObject(forKey: Key.hasEnded)
+        defaults.set(true, forKey: Key.hasFetchedNotes)
         state = .loggedIn(login.user)
     }
 
@@ -83,6 +93,14 @@ final class LoginStore {
         vault.clear()
         defaults.removeObject(forKey: Key.hasEnded)
         state = .loggedOut(lastUser: user, hasEnded: false)
+    }
+
+    /// Forgets the user too. The notes on this device must be gone before.
+    func forgetUser() {
+        logOut()
+        defaults.removeObject(forKey: Key.user)
+        defaults.removeObject(forKey: Key.hasEnded)
+        state = .loggedOut(lastUser: nil, hasEnded: false)
     }
 
     private func markEnded(_ user: User) {

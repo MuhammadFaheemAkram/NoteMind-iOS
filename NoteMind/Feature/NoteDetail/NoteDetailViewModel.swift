@@ -44,6 +44,10 @@ final class NoteDetailViewModel {
     /// the real AI, or that there was nothing to find.
     private(set) var notice: String?
 
+    private(set) var isDeleting = false
+    private(set) var didDelete = false
+    private(set) var deleteErrorMessage: String?
+
     let noteID: UUID
 
     private let observeNotes: ObserveNotesUseCase
@@ -182,12 +186,20 @@ final class NoteDetailViewModel {
 
     // MARK: - Note
 
-    func delete() {
+    func delete() async {
+        guard !isDeleting else { return }
+        isDeleting = true
+        defer { isDeleting = false }
         do {
-            try deleteNote(id: noteID)
+            try await deleteNote(id: noteID)
+            didDelete = true
         } catch {
-            state = .error(Self.message(for: error))
+            deleteErrorMessage = Self.message(for: error)
         }
+    }
+
+    func dismissDeleteError() {
+        deleteErrorMessage = nil
     }
 
     private static func message(for error: Error) -> String {

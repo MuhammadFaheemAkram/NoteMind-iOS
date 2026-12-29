@@ -47,6 +47,7 @@ struct RootView: View {
 
 /// Three tabs, each owning its own navigation stack.
 private struct TabShell: View {
+    @Environment(AppEnvironment.self) private var environment
     @State private var selectedTab: AppTab = .notes
 
     var body: some View {
@@ -58,6 +59,13 @@ private struct TabShell: View {
             TasksTab()
                 .tabItem { Label(AppTab.tasks.title, systemImage: AppTab.tasks.symbolName) }
                 .tag(AppTab.tasks)
+
+            // Only the server can answer from all notes.
+            if environment.loginStore.state != .noServer {
+                AskTab(onOpenSettings: { selectedTab = .settings })
+                    .tabItem { Label(AppTab.ask.title, systemImage: AppTab.ask.symbolName) }
+                    .tag(AppTab.ask)
+            }
 
             SettingsTab()
                 .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.symbolName) }
@@ -100,12 +108,32 @@ private struct TasksTab: View {
     }
 }
 
+private struct AskTab: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var router = Router()
+    let onOpenSettings: () -> Void
+
+    var body: some View {
+        NavigationStack(path: $router.path) {
+            AskMyNotesView(
+                viewModel: AskMyNotesViewModel(environment: environment),
+                onOpenSettings: onOpenSettings
+            )
+            .navigationDestination(for: Route.self) { route in
+                RouteDestination(route: route)
+            }
+        }
+        .environment(router)
+    }
+}
+
 private struct SettingsTab: View {
+    @Environment(AppEnvironment.self) private var environment
     @State private var router = Router()
 
     var body: some View {
         NavigationStack(path: $router.path) {
-            SettingsView()
+            SettingsView(viewModel: SettingsViewModel(environment: environment))
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route)
                 }

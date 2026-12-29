@@ -165,9 +165,14 @@ struct ContractTests {
     func accounts() async throws {
         let register = try Contract.data("answers/register.json")
         let logIn = try Contract.data("answers/login.json")
-        let server = StubServer { $0.path.hasSuffix("register") ? .json(register, status: 201) : .json(logIn) }
+        let notes = try Contract.data("answers/notes.json")
+        let server = StubServer {
+            if $0.method == "GET" { return .json(notes) }
+            return $0.path.hasSuffix("register") ? .json(register, status: 201) : .json(logIn)
+        }
         let logins = try TestFactory.makeLoginStore(server, isLoggedIn: false)
-        let accounts = ServerAccountRepository(api: try TestFactory.makeAPI(server, logins: logins), logins: logins)
+        let device = try TestFactory.makeRepository()
+        let accounts = try TestFactory.makeAccounts(server, logins: logins, device: device)
 
         let sent = try Contract.object(Contract.data("requests/register_with_code.json"))
         try await accounts.signUp(
@@ -185,6 +190,138 @@ struct ContractTests {
             email: #require(known["email"] as? String), password: #require(known["password"] as? String)
         )
         #expect(try Contract.object(#require(server.requests(to: "auth/login").first).body) == known)
-        #expect(server.requests.allSatisfy { $0.token == nil })
+        #expect(server.requests.filter { $0.path.contains("/auth/") }.allSatisfy { $0.token == nil })
+
+        // Two logins, and still the one note of the recorded answer.
+        let note = try #require(device.accountNotes(onlyUnsaved: false).first)
+        #expect(try device.accountNotes(onlyUnsaved: false).count == 1)
+        #expect(note.id == "7f3a")
+        #expect(note.title == "Client call")
+        #expect(note.body.contains("پاس ورڈ"))
+        #expect(note.updatedAt.timeIntervalSince(note.createdAt) == 15 * 60)
+        #expect(server.requests(to: "notes").allSatisfy { $0.token?.hasPrefix("Bearer ") == true })
+    }
+
+    // MARK: - Tasks
+
+    @Test("The tasks of a note, with the day it was written")
+    func tasks() async throws {
+        let answer = try Contract.data("answers/tasks.json")
+        let sent = try Contract.object(Contract.data("requests/tasks.json"))
+        let server = StubServer { _ in .json(answer) }
+        let service = RemoteAIService(api: try TestFactory.makeAPI(server))
+        let noon = try #require(Calendar.current.date(from: DateComponents(year: 2027, month: 3, day: 3, hour: 12)))
+        let note = TestFactory.note(title: "", body: try #require(sent["content"] as? String), updatedAt: noon)
+
+        let found = try await service.findTasks(in: note, options: AIRunOptions(engine: .server))
+
+        #expect(try Contract.object(#require(server.requests(to: "ai/tasks").first).body) == sent)
+        #expect(found.source == .server)
+        #expect(found.tasks == [
+            FoundTask(
+                text: "API ready karni hai", quote: "Friday tak API ready karni hai",
+                dueText: "Friday tak", dueDay: "2027-03-05"
+            ),
+            FoundTask(text: "Bilal se logo lena", quote: "Logo Bilal se lena hai")
+        ])
+    }
+
+    @Test("Nothing to do is an answer, without a source")
+    func noTasks() async throws {
+        let answer = try Contract.data("answers/no_tasks.json")
+        let server = StubServer { _ in .json(answer) }
+        let service = RemoteAIService(api: try TestFactory.makeAPI(server))
+        let found = try await service.findTasks(in: note(), options: AIRunOptions(engine: .server))
+        #expect(found == FoundTasks(tasks: [], source: nil))
+    }
+
+    // MARK: - Notes and questions
+
+    @Test("A note is saved with the recorded request")
+    func saveNote() async throws {
+        let sent = try Contract.object(Contract.data("requests/save_note.json"))
+        let server = StubServer { _ in StubServer.Answer(status: 204) }
+        let created = try #require(ServerTime.date(from: "2027-03-03T10:00:00Z"))
+        try await AccountNotes(api: TestFactory.makeAPI(server)).save(AccountNote(
+            id: "7f3a",
+            title: #require(sent["title"] as? String),
+            body: #require(sent["content"] as? String),
+            createdAt: created,
+            updatedAt: created.addingTimeInterval(900)
+        ))
+
+        let request = try #require(server.requests(to: "notes/7f3a").first)
+        #expect(request.method == "PUT")
+        let body = try Contract.object(request.body)
+        #expect(Set(body.allKeys as? [String] ?? []) == Set(sent.allKeys as? [String] ?? []))
+        for key in ["title", "content"] { #expect(body[key] as? String == sent[key] as? String) }
+        for key in ["created_at", "updated_at"] {
+            #expect(try ServerTime.date(from: #require(body[key] as? String)) == ServerTime.date(from: #require(sent[key] as? String)))
+        }
+    }
+
+    @Test("The small requests around a question", arguments: ["ask_my_notes", "rating", "delete_account"])
+    func smallRequests(file: String) async throws {
+        let server = StubServer { _ in StubServer.Answer(status: 204) }
+        let logins = try TestFactory.makeLoginStore(server)
+        let api = try TestFactory.makeAPI(server, logins: logins)
+        let ask = ServerAskRepository(api: api, device: try TestFactory.makeRepository())
+        let sent = try Contract.object(Contract.data("requests/\(file).json"))
+        let expected: (method: String, path: String)
+        switch file {
+        case "ask_my_notes":
+            try await ask.allow(true)
+            expected = ("PUT", "me/ask-my-notes")
+        case "rating":
+            #expect(try await ask.rate(answerID: "0b6f", .down))
+            expected = ("POST", "ask/0b6f/rating")
+        default:
+            try await TestFactory.makeAccounts(server, logins: logins)
+                .deleteAccount(password: #require(sent["password"] as? String))
+            expected = ("POST", "me/delete")
+        }
+        let request = try #require(server.requests(to: expected.path).first)
+        #expect(request.method == expected.method)
+        #expect(try Contract.object(request.body) == sent)
+    }
+
+    @Test("Taking a rating back sends null, and not nothing")
+    func noRating() async throws {
+        let server = StubServer { _ in StubServer.Answer(status: 204) }
+        let ask = ServerAskRepository(api: try TestFactory.makeAPI(server), device: try TestFactory.makeRepository())
+        _ = try await ask.rate(answerID: "0b6f", nil)
+        #expect(try Contract.object(#require(server.requests.first).body) == ["rating": NSNull()])
+    }
+
+    @Test("A question to all notes, and only the sources that the answer uses", arguments: [
+        ("ask", "ask", [1], true),
+        ("ask_follow_up", "ask_follow_up", [1], true),
+        ("ask_not_in_notes", "ask_not_in_notes", [], true),
+        ("ask", "ask_not_saved", [1], false)
+    ])
+    func askMyNotes(request: String, stream: String, numbers: [Int], isSaved: Bool) async throws {
+        let sent = try Contract.object(Contract.data("requests/\(request).json"))
+        let pieces = Contract.pieces(try Contract.data("streams/\(stream).sse"), size: 7)
+        let server = StubServer { _ in StubServer.Answer(pieces: pieces) }
+        let device = try TestFactory.makeRepository()
+        try device.replaceNotes(with: [
+            AccountNote(id: "81bc", title: "Laptop", body: "", createdAt: .now, updatedAt: .now)
+        ])
+        let ask = ServerAskRepository(api: try TestFactory.makeAPI(server), device: device)
+        let history = (sent["history"] as? [[String: String]] ?? []).map {
+            QuestionAndAnswer(question: $0["question"] ?? "", answer: $0["answer"] ?? "")
+        }
+
+        var answers: [NotesAnswer] = []
+        for try await answer in ask.ask(try #require(sent["question"] as? String), history: history) {
+            answers.append(answer)
+        }
+
+        #expect(try Contract.object(#require(server.requests(to: "ask").first).body) == sent)
+        let last = try #require(answers.last)
+        #expect(last.sources.map(\.number) == numbers)
+        #expect(last.sources.allSatisfy { $0.noteID != nil && $0.title == "Laptop" })
+        #expect((last.id != nil) == isSaved)
+        #expect(answers.dropLast().allSatisfy { $0.id == nil })
     }
 }

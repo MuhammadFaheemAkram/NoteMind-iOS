@@ -22,6 +22,7 @@ struct ServerError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? { message }
 
     static let unauthorized = "UNAUTHORIZED"
+    static let notFound = "NOT_FOUND"
 }
 
 extension ServerError {
@@ -31,6 +32,15 @@ extension ServerError {
     static let loginEnded = ServerError(
         message: "Your login has ended. Please log in again.",
         code: unauthorized
+    )
+
+    /// Says first what didn't happen.
+    func withWords(_ failed: String) -> ServerError {
+        ServerError(message: "\(failed) \(message)", fallbackReason: fallbackReason, code: code)
+    }
+
+    static let noteTooLong = ServerError(
+        message: "A note can have 100,000 characters, and its title 1,000. This one is longer."
     )
 
     static let badAnswer = ServerError(message: "The AI gave no usable answer. Try again.")
@@ -76,6 +86,10 @@ extension ServerError {
                 message: "The invitation code is wrong. Ask the person who invited you.",
                 code: code
             )
+        case (_, "WRONG_PASSWORD"):
+            ServerError(message: "The password is wrong.", code: code)
+        case (_, "TOO_MANY_NOTES"):
+            ServerError(message: "Your account is full. Delete a note first.", code: code)
         case (_, "UNAVAILABLE"):
             ServerError(message: "The server is not available now.", fallbackReason: .noAI, code: code)
         case (503, _), (_, "DAILY_LIMIT_REACHED"):

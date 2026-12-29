@@ -98,7 +98,8 @@ struct NoteDetailViewModelTests {
         let note = try repository.createNote(title: "Doomed", body: "", tagIDs: [])
 
         try await withStarted(makeViewModel(noteID: note.id, repository: repository, ai: ai)) { viewModel in
-            viewModel.delete()
+            await viewModel.delete()
+            #expect(viewModel.didDelete)
             await waitUntil { viewModel.state == .missing }
 
             let remaining = try repository.note(id: note.id)

@@ -179,7 +179,7 @@ case-insensitively and capped at 25.
 and the first letter capitalised, so `- [ ] send the agenda.` becomes `Send the agenda`.
 
 **Reconciliation.** Re-running Extract Tasks does not wipe the list. The repository matches
-on task text: items still present keep their identity and their `isDone` state, items no
+old and new tasks (see [The same task again](#the-same-task-again)): items still present keep their identity and their `isDone` state, items no
 longer in the note are removed, new items are added. Ticking something off and re-running
 does not un-tick it.
 
@@ -290,8 +290,17 @@ data: {"delta": " ko hoga."}
 data: {"done": true}
 ```
 
-`summarize` and `extractTasks` keep the line contract: the server emits one item per line, so
-the repository needs no second path.
+A summary keeps the line contract: one point per line. Tasks have a request of their own,
+`ai/tasks`, that answers at once and not as a stream. Each task has a title, the exact quote from
+the note, and if there is one the wording of the date and the day:
+
+```
+{"title": "API ready karni hai", "quote": "Friday tak API ready karni hai",
+ "due_text": "Friday tak", "due_date": "2027-03-05"}
+```
+
+The app sends the day the note was *written*, on this device's calendar, because "Friday" counts
+from there and not from today.
 
 ### Reading the stream
 
@@ -323,11 +332,33 @@ When the task that reads a stream is cancelled, `for try await` ends *without an
 Ask that is right, because the user saw the text and chose to stop. For a summary it would save
 half of one, so the repository calls `Task.checkCancellation()` before it saves.
 
-### Ticked tasks
+### The same task again
 
-The engine on the device always words a task the same way, so the repository can match old and
-new tasks by their text. The real AI words them differently every time. So its run never removes
-a ticked task. Matching by the quote from the note comes with the next phase.
+The engine on the device always words a task the same way. The real AI words it differently every
+time, so the text alone can't say whether a task is new. `TaskMatching` looks at the place in the
+note: two quotes that overlap are the same task. Without a quote, the text is looked up in the
+note. The closest pair is matched first, and no old task twice, so two tasks from one sentence
+stay two.
+
+- A ticked task of the real AI is never removed. A task shown twice is better than losing what the
+  user did.
+- When the device only stands in for the server, it finds less. Then the open tasks of the real AI
+  stay too, as long as their words are still in the note.
+- The device never writes over the words or the date of the real AI.
+
+### Ask my notes
+
+A question about all notes can only be answered by the server: it finds the right notes by meaning,
+and the AI answers from those. So there is no fallback on the device, and the tab is only there
+with a login.
+
+- The first event has the sources. The answer refers to them as `[1]`, and the app shows only the
+  ones that the answer really uses. A source is a button to the note.
+- The last three finished questions and answers go along with a follow-up. A broken or stopped
+  answer doesn't.
+- The conversation is not saved on the device, and is gone after a restart.
+- It works only after the user switches on *Ask all my notes*. The server saves that choice in the
+  account, and refuses questions without it.
 
 ### Login
 

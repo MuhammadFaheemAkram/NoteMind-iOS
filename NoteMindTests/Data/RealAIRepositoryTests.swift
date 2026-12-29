@@ -18,12 +18,20 @@ struct ScriptedAIService: AIService {
     var source = AnswerSource.server
     /// Stays open after the pieces, like a server that is still thinking.
     var neverEnds = false
+    /// Instead of one task for each line of the pieces.
+    var tasks: [FoundTask]?
 
     func run(_ capability: AICapability, on note: Note, options: AIRunOptions) -> AIStream {
         AIStream { continuation in
             for piece in pieces { continuation.yield(AIPiece(text: piece, source: source)) }
             if !neverEnds { continuation.finish(throwing: error) }
         }
+    }
+
+    func findTasks(in note: Note, options: AIRunOptions) async throws -> FoundTasks {
+        if let error { throw error }
+        let found = tasks ?? pieces.joined().nonEmptyLines.map { FoundTask(text: $0) }
+        return FoundTasks(tasks: found, source: found.isEmpty ? nil : source)
     }
 }
 
@@ -139,6 +147,70 @@ struct RealAIRepositoryTests {
 
         #expect(Set(second.map(\.text)) == ["Ship the editor", "Release the editor"])
         #expect(second.first { $0.text == "Ship the editor" }?.isDone == true)
+    }
+
+    /// Runs Extract Tasks again and again on one note, each time with other answers.
+    private func extracting(
+        _ body: String,
+        _ test: (_ extract: (ScriptedAIService, AIEngine) async throws -> [GeneratedTask], SwiftDataAIRepository) async throws -> Void
+    ) async throws {
+        let container = try PersistenceController.makeContainer(inMemory: true)
+        let broadcaster = StoreChangeBroadcaster()
+        let notes = SwiftDataNoteRepository(container: container, broadcaster: broadcaster, clock: FixedClock())
+        let note = try notes.createNote(title: "", body: body, tagIDs: [])
+        func repository(_ service: any AIService) -> SwiftDataAIRepository {
+            SwiftDataAIRepository(container: container, service: service, broadcaster: broadcaster, clock: FixedClock())
+        }
+        try await test(
+            { try await repository($0).extractTasks(from: note, engine: $1).tasks },
+            repository(FakeAIService())
+        )
+    }
+
+    private let api = FoundTask(
+        text: "Get the API ready", quote: "Friday tak API ready karni hai", dueText: "Friday tak", dueDay: "2027-03-05"
+    )
+
+    @Test("Found again in other words, a ticked task is the same task, and still ticked")
+    func sameTaskTwice() async throws {
+        try await extracting("Friday tak API ready karni hai. Logo lena hai.") { extract, ai in
+            let first = try await extract(ScriptedAIService(tasks: [api]), .server)
+            #expect(first.first?.dueDay == "2027-03-05")
+            try ai.toggleTask(id: first[0].id)
+
+            let again = FoundTask(text: "API ready karni hai", quote: "API ready karni hai", dueText: "Friday")
+            let second = try await extract(ScriptedAIService(tasks: [FoundTask(text: "Logo lena", quote: "Logo lena hai"), again]), .server)
+
+            #expect(second.map(\.text) == ["Logo lena", "API ready karni hai"])
+            #expect(second[1].id == first[0].id)
+            #expect(second[1].isDone)
+            // The newest answer counts, also when it has no exact day any more.
+            #expect(second[1].dueLabel == "Due: Friday")
+        }
+    }
+
+    @Test("The device finds a task again, but doesn't take its date away")
+    func deviceKeepsDate() async throws {
+        try await extracting("Friday tak API ready karni hai") { extract, _ in
+            let first = try await extract(ScriptedAIService(tasks: [api]), .server)
+            let line = ScriptedAIService(pieces: ["Friday tak API ready karni hai"], source: .onDevice)
+            #expect(try await extract(line, .onDevice) == first)
+        }
+    }
+
+    @Test("Without a connection the device finds less, and that removes nothing")
+    func standIn() async throws {
+        let body = "Friday tak API ready karni hai. TODO: call Ali"
+        try await extracting(body) { extract, _ in
+            _ = try await extract(ScriptedAIService(tasks: [api]), .server)
+            let source = AnswerSource(engine: .onDevice, fallbackReason: .noConnection)
+            let tasks = try await extract(ScriptedAIService(pieces: ["call Ali"], source: source), .server)
+            #expect(Set(tasks.map(\.text)) == ["Get the API ready", "call Ali"])
+
+            // Chosen by the user, the device has the last word.
+            let chosen = try await extract(ScriptedAIService(pieces: ["call Ali"], source: .onDevice), .onDevice)
+            #expect(chosen.map(\.text) == ["call Ali"])
+        }
     }
 
     @Test("Nothing to do has no source")

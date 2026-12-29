@@ -31,7 +31,9 @@ enum GeneratedTaskMapper {
             noteID: noteID,
             text: entity.text,
             isDone: entity.isDone,
-            createdAt: entity.createdAt
+            createdAt: entity.createdAt,
+            dueText: entity.dueText,
+            dueDay: entity.dueDay
         )
     }
 }

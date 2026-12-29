@@ -20,6 +20,7 @@ depends on it.
                     │
 ┌─────────────────────────────────────────────────────────────────────┐
 │ Data            SwiftDataNoteRepository · SwiftDataAIRepository     │
+│                 ServerFirstNoteRepository · ServerAskRepository     │
 │                 ServerAccountRepository · NoteMindAPI · LoginStore  │
 │                 Mappers: @Model ──▶ domain struct                   │
 └─────────────────────────────────────────────────────────────────────┘
@@ -171,7 +172,8 @@ the environment before the destination's `@State` initialises.
 
 ## The AI boundary
 
-`AIService` is one protocol with one method returning a stream that can fail. Three types
+`AIService` is one protocol: `run` returns a stream that can fail, and `findTasks` returns the tasks
+of a note at once, with quotes and dates. Three types
 conform to it: `FakeAIService` answers on the device, `RemoteAIService` asks the NoteMind
 server, and `SwitchingAIService` holds both and picks one. Above it only the choice of the user
 is known (`AIEngine`), and each piece of an answer says who gave it (`AnswerSource`).
@@ -191,6 +193,30 @@ alive behind the login screen, and is there again when the same user is back. An
 closes, because it would lie above the login screen.
 
 `NoteMindAPI` is an `actor`, because all requests share one refresh of the tokens.
+
+## Notes in the account
+
+With a login the server has the notes, and the device keeps a copy to read. There is no two-way
+sync, so there are no conflicts to solve:
+
+- **A login** first uploads the notes that were never in an account, then fetches all notes, and
+  only then counts as done. If one of these steps fails, nobody is logged in and nothing is lost.
+- **A change** goes to the server, and after its OK to the store on the device. Without a connection
+  it is refused with a message, and the text stays in the editor.
+- **A change on another phone** shows at the next login.
+
+`ServerFirstNoteRepository` does this behind the same `NoteRepository` protocol. It wraps
+`SwiftDataNoteRepository`, so the screens and use cases don't know about it. Without a login it only
+passes the calls on. Its request runs in a task of its own, because leaving the screen must not stop
+a save between the server and the device.
+
+Two details that are easy to break:
+
+- **The id of the server is kept as it came** (`NoteEntity.serverID`). `UUID.uuidString` has capital
+  letters, Android writes small ones, and the server sees two different notes.
+- **A new note keeps its id when saving fails**, so the next try can't make a second note.
+
+Tasks, tags, summaries and conversations are only on the device.
 
 ## Error handling
 
@@ -241,7 +267,7 @@ NoteMind/
 │   ├── Model/        Note, Tag, NoteSummary, GeneratedTask, ChatMessage, preferences
 │   ├── Repository/   NoteRepository, AIRepository
 │   └── UseCase/      One type per intent
-└── Feature/      NotesList, NoteEditor, NoteDetail, AskNote, Tasks, Tags, Settings
+└── Feature/      NotesList, NoteEditor, NoteDetail, AskNote, AskMyNotes, Tasks, Tags, Settings, Login
 ```
 
 The Xcode project uses a file-system synchronized group, so folders appear and compile as

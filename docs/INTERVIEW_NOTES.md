@@ -164,6 +164,17 @@ stream can fail now. That was the real work — a broken answer must not be save
 loop ends without an error and looks finished, and the device may only take over before the
 first word. `docs/AI_ENGINE.md` covers all of it.
 
+**Why no two-way sync?**
+
+Because then two phones can change the same note offline, and somebody has to decide who wins. Here
+the server has the notes and a change goes there first, so there is one truth and no conflict. The
+price is honest: without a connection the notes can be read but not changed.
+
+**An AI gives a task other words on every run. How does a ticked one stay ticked?**
+
+By the place in the note. The server checks that each task has an exact quote, and two quotes that
+overlap are the same task.
+
 ---
 
 ## SwiftUI

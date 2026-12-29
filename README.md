@@ -1,8 +1,8 @@
 # NoteMind
 
 A SwiftUI notes app with an **AI assistant**. Write a note, and NoteMind can summarize it
-into key points, pull the action items out of it, and answer questions about it — with the
-answer streaming in piece by piece. Two engines can answer: one on the device, which works
+into key points, pull the action items out of it with their dates, and answer questions about it
+or about all your notes at once — with the answer streaming in piece by piece. Two engines can answer: one on the device, which works
 offline and sends nothing, and a real language model behind the NoteMind server. The app
 ships no API keys.
 
@@ -18,8 +18,9 @@ ships no API keys.
 
 ## Status
 
-✅ **Version 1.0 — complete.** Since then: accounts and the real AI (see the
-[changelog](CHANGELOG.md)). 248 tests, zero dependencies.
+✅ **Version 1.0 — complete.** Since then: accounts that keep the notes, the real AI, tasks with
+dates and questions about all notes (see the [changelog](CHANGELOG.md)). 293 tests, zero
+dependencies.
 
 Built in six documented phases, each with its own write-up in `docs/`:
 
@@ -56,16 +57,20 @@ reproducibly from a seeded demo library.
 - **Two engines** — on this device, or a real AI behind the NoteMind server; every answer says
   who gave it
 - **Summarize** — the key points of any note
-- **Extract tasks** — action items pulled out of a note, checkable and re-runnable
-- **Ask your notes** — a chat-style sheet whose answer streams in, from the text of the note
+- **Extract tasks** — action items pulled out of a note, checkable and re-runnable; with the real
+  AI also the day they are due
+- **Ask my notes** — a tab for questions about all notes, with the notes the answer came from, and
+  a thumb up or down (only with a login, and only after you switch it on)
+- **Ask one note** — a chat-style sheet whose answer streams in, from the text of the note
   only, with a Stop button that genuinely cancels the work, also on the server
 - **Tasks** — every generated task across all notes, grouped by source note, with per-note progress
 - **Tags** — rename, recolour and remove tags, with usage counts
 - **Account** — sign up and log in, with the tokens in the Keychain (only in a build with a
-  server address)
+  server address). The notes are saved in the account and come back at the next login, also from
+  the Android app. The account can be deleted in Settings
 - **Settings** — appearance, who answers, summary length, typing speed, clear AI history
-- **Works offline** — the notes are on the device, and the engine on the device takes over
-  when the server can't be reached
+- **Offline** — all notes can be read, and the engine on the device takes over when the server
+  can't be reached. With an account, a change needs a connection: it goes to the server first
 
 ## Tech stack
 
@@ -155,11 +160,12 @@ NoteMind/
 │   ├── Repository/         NoteRepository, AIRepository protocols
 │   └── UseCase/            Notes, tags, search, summarize, extract, tasks, ask
 ├── Data/                   SwiftData repositories + mappers
-│   ├── Remote/             NoteMindAPI (requests, streams, token refresh)
+│   ├── Remote/             NoteMindAPI (requests, streams, token refresh), AccountNotes
 │   └── Account/            LoginStore, TokenVault (Keychain)
 ├── Feature/
 │   ├── NotesList/  NoteEditor/  NoteDetail/  Tags/
-│   ├── AskNote/            Streaming Q&A sheet
+│   ├── AskNote/            Streaming Q&A sheet about one note
+│   ├── AskMyNotes/         Questions about all notes, with sources
 │   ├── Login/
 │   ├── Tasks/
 │   └── Settings/
@@ -232,7 +238,8 @@ rules for when the device takes over.
 ## Local persistence
 
 SwiftData (`@Model`) stores notes, tags, summaries, generated tasks and per-note chat
-turns. All AI output cascade-deletes with its note. Views never touch the store directly and never use `@Query` —
+turns. All AI output cascade-deletes with its note. With an account the server has the notes, and
+this store is a copy to read (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#notes-in-the-account)). Views never touch the store directly and never use `@Query` —
 `SwiftDataNoteRepository` maps `@Model` objects to plain `Sendable` domain structs and
 publishes changes as an `AsyncStream`, so the UI stays reactive while persistence stays
 replaceable.
@@ -248,7 +255,7 @@ with a Core Data one would not change a single view or view model.
 
 ## Testing
 
-Swift Testing throughout — **248 tests in a few seconds**, without a network.
+Swift Testing throughout — **293 tests in a few seconds**, without a network.
 
 ```bash
 xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhone 17'

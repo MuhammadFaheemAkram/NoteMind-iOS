@@ -18,17 +18,24 @@ struct TaskRow: View {
                 Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(task.isDone ? Theme.Palette.ai : Theme.Palette.secondaryText)
                     .imageScale(.large)
-                Text(task.text)
-                    .font(Theme.Typography.snippet)
-                    .strikethrough(task.isDone, color: Theme.Palette.secondaryText)
-                    .foregroundStyle(task.isDone ? Theme.Palette.secondaryText : Theme.Palette.primaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
+                    Text(task.text)
+                        .font(Theme.Typography.snippet)
+                        .strikethrough(task.isDone, color: Theme.Palette.secondaryText)
+                        .foregroundStyle(task.isDone ? Theme.Palette.secondaryText : Theme.Palette.primaryText)
+                    if let due = task.dueLabel {
+                        Text(due)
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(Theme.Palette.secondaryText)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(task.isDone ? [.isButton, .isSelected] : .isButton)
-        .accessibilityLabel(task.text)
+        .accessibilityLabel([task.text, task.dueLabel].compactMap { $0 }.joined(separator: ". "))
         .accessibilityValue(task.isDone ? "Done" : "Not done")
         .animation(Theme.Motion.standard, value: task.isDone)
     }
@@ -37,7 +44,7 @@ struct TaskRow: View {
 #Preview {
     let now = Date()
     return VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-        TaskRow(task: GeneratedTask(noteID: UUID(), text: "Write the migration note", createdAt: now)) {}
+        TaskRow(task: GeneratedTask(noteID: UUID(), text: "Write the migration note", createdAt: now, dueText: "Friday tak", dueDay: "2027-03-05")) {}
         TaskRow(task: GeneratedTask(noteID: UUID(), text: "Ask design about the empty state copy", isDone: true, createdAt: now)) {}
     }
     .padding()

@@ -30,14 +30,25 @@ NoteMind has two kinds of builds:
 | What | When | Where to |
 |---|---|---|
 | Name, email, password, invitation code | At sign up and log in | The NoteMind server |
+| All notes: title, text and dates | At the login, and after that each new, changed or deleted note | The NoteMind server, which saves them in the account |
 | The text of one note, and the question | Only when *Real AI* is chosen in Settings and the user taps Summarize, Extract Tasks or Ask | The NoteMind server, and from there Google Gemini |
+| All notes, and the questions in the Ask tab | Only when *Ask all my notes* is on in Settings: once when it is switched on, then after every change | The NoteMind server, and from there Google Gemini |
+| A thumb up or down | When the user taps it | The NoteMind server |
 
-- The engine on the device is the default, so nothing of a note is sent before the user chooses
-  the real AI. Settings and the Ask screen say where the text goes.
+- **An account means that the notes are on the server.** The login screen says so. The notes are
+  not encrypted end to end: who runs the server can read them.
+- Google gets nothing before the user chooses the real AI, because the engine on the device is the
+  default. *Ask all my notes* is a second switch, and off at first. The server keeps that choice
+  and checks it. "On this device" switches it off too, and then the server deletes what it prepared
+  for the search and the old questions.
 - The server runs on the free plan of Gemini for now, and Google may use what is sent to improve
   its products. The app says so and asks for made-up notes only.
-- Notes, summaries, tasks and conversations are saved only on the device. There are no analytics
-  and no third-party SDKs.
+- Tasks, tags, summaries and the conversations about one note are saved only on the device. There
+  are no analytics and no third-party SDKs.
+- **Another login on the same device** asks first, and then removes everything of the user before.
+  Notes that were never saved in an account go to the account that logs in first.
+- **Delete my account** in Settings asks for the password. It deletes the account with its notes on
+  the server, and everything on the device.
 
 **How the login is protected**
 

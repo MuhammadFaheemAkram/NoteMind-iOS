@@ -1,6 +1,6 @@
 # Testing
 
-248 tests, Swift Testing, running in a few seconds. This document covers what's tested,
+293 tests, Swift Testing, running in a few seconds. This document covers what's tested,
 how, and — more usefully — the traps that shaped the approach.
 
 ```bash
@@ -35,6 +35,9 @@ xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhon
 | `Data/LoginStoreTests` | Login, log out, a new installation, the Keychain | No |
 | `Data/RealAIRepositoryTests` | What is saved when an answer breaks or is stopped | In-memory |
 | `Data/StoreMigrationTests` | Opening a store from version 1.0 | On disk |
+| `Data/AccountNotesTests` | The server first, a login that brings notes along, another user, deleting the account | In-memory |
+| `Domain/TaskMatchingTests` | The same task in other words, dates, sources, long notes | No |
+| `Feature/AskMyNotesViewModelTests` | Answer, Stop, try again, follow-ups, thumbs | No |
 | `Feature/RealAIViewModelTests` | Try again, the way out to the device, notices | In-memory |
 | `Feature/LoginViewModelTests` | Mistakes in the form, errors of the server | No |
 
@@ -66,7 +69,8 @@ enforced by a test rather than a promise.
 `NoteMindTests/Contract/` has what the server really sends and expects, recorded by its own
 tests. The files are copies from the repository of the server: never edit one to make a test
 pass. `StubServer` plays them through a custom `URLProtocol`, cut at every byte, and says what
-the app sent and whether it closed the connection.
+the app sent and whether it closed the connection. `AccountServer` builds on it: a server with one
+account that remembers its notes, and that can be told to fail.
 
 ### Every wait must be bounded
 

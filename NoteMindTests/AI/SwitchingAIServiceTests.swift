@@ -81,4 +81,23 @@ struct SwitchingAIServiceTests {
         }
         _ = try RemoteAIService.request(for: .ask(question: String(repeating: "a", count: 500)), note: note)
     }
+
+    @Test("Tasks follow the same rules")
+    func tasks() async throws {
+        func find(_ server: ScriptedAIService, _ engine: AIEngine = .server) async throws -> FoundTasks {
+            try await SwitchingAIService(onDevice: device, server: server)
+                .findTasks(in: note, options: AIRunOptions(engine: engine))
+        }
+        let ship = FoundTask(text: "Ship", quote: "Ship the editor", dueDay: "2027-03-05")
+        #expect(try await find(ScriptedAIService(tasks: [ship])) == FoundTasks(tasks: [ship], source: .server))
+        #expect(try await find(ScriptedAIService(tasks: [ship]), .onDevice).tasks.map(\.text) == ["from the device"])
+
+        let standIn = try await find(ScriptedAIService(error: ServerError.noConnection))
+        #expect(standIn.tasks.map(\.text) == ["from the device"])
+        #expect(standIn.source?.fallbackReason == .noConnection)
+
+        await #expect(throws: ServerError.loginEnded) {
+            try await find(ScriptedAIService(error: ServerError.loginEnded))
+        }
+    }
 }

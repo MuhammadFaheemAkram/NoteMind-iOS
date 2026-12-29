@@ -14,6 +14,10 @@ import Foundation
 /// to share one refresh, and an actor is where they meet.
 actor NoteMindAPI {
 
+    enum Method: String {
+        case get = "GET", post = "POST", put = "PUT", delete = "DELETE"
+    }
+
     private let server: ServerConfig
     private let logins: LoginStore
     private let session: URLSession
@@ -70,30 +74,51 @@ actor NoteMindAPI {
         }
     }
 
+    /// One request with one whole answer.
+    /// - Parameters:
+    ///   - login: only for a login that isn't saved yet. Otherwise it is the user who is
+    ///     logged in.
+    ///   - timeLimit: the longest silence. Saving a note is quick, so a bad connection shows
+    ///     soon. The AI needs longer.
+    @discardableResult
+    func send(
+        _ method: Method,
+        _ path: String,
+        body: (any Encodable & Sendable)? = nil,
+        as login: Login? = nil,
+        timeLimit: TimeInterval = 15
+    ) async throws -> Data {
+        let body = try body.map { try ServerJSON.encode($0) }
+        func attempt(_ token: String) async throws -> Data {
+            try await fetch(makeRequest(method, path, body: body, token: token, timeLimit: timeLimit))
+        }
+        if let login { return try await attempt(login.tokens.access) }
+        return try await withToken(attempt)
+    }
+
     /// For a sign up, a login, a refresh and a log out: requests that need no login.
     func sendWithoutLogin(_ path: String, body: some Encodable & Sendable) async throws -> Data {
-        let request = try makeRequest(path, body: ServerJSON.encode(body), token: nil)
-        do {
-            let (data, response) = try await session.data(for: request)
-            try Self.check(response, body: data)
-            return data
-        } catch {
-            throw Self.beforeAnswer(error)
-        }
+        try await fetch(makeRequest(.post, path, body: ServerJSON.encode(body), token: nil))
     }
 
     // MARK: - Login
 
+    private func open(_ path: String, body: Data) async throws -> URLSession.AsyncBytes {
+        try await withToken { try await connect(makeRequest(.post, path, body: body, token: $0)) }
+    }
+
     /// An access token works for an hour. When it is refused, the request is sent once more
     /// with a new one.
-    private func open(_ path: String, body: Data) async throws -> URLSession.AsyncBytes {
+    private func withToken<Answer: Sendable>(
+        _ attempt: (_ token: String) async throws -> Answer
+    ) async throws -> Answer {
         guard server.isConfigured else { throw ServerError.noServer }
         guard let login = try await logins.current() else { throw ServerError.loginEnded }
         do {
-            return try await connect(makeRequest(path, body: body, token: login.tokens.access))
+            return try await attempt(login.tokens.access)
         } catch let error as ServerError where error.code == ServerError.unauthorized {
             let renewed = try await renew(login)
-            return try await connect(makeRequest(path, body: body, token: renewed.tokens.access))
+            return try await attempt(renewed.tokens.access)
         }
     }
 
@@ -120,7 +145,7 @@ actor NoteMindAPI {
                 "api/v1/auth/refresh",
                 body: RefreshTokenDTO(refreshToken: old.tokens.refresh)
             )
-            new = try Self.session(from: data)
+            new = try Self.session(from: data).login
         } catch let error as ServerError {
             // Only this is the end. Without a connection, the login is still good.
             if error.code == ServerError.unauthorized { await logins.end(old) }
@@ -130,23 +155,42 @@ actor NoteMindAPI {
         return new
     }
 
-    static func session(from data: Data) throws -> Login {
+    static func session(from data: Data) throws -> SessionDTO {
         guard let session = try? ServerJSON.decode(SessionDTO.self, from: data) else {
             throw ServerError(message: "The server could not answer. Try again.")
         }
-        return session.login
+        return session
     }
 
     // MARK: - Connection
 
-    private func makeRequest(_ path: String, body: Data, token: String?) throws -> URLRequest {
+    private func makeRequest(
+        _ method: Method,
+        _ path: String,
+        body: Data?,
+        token: String?,
+        timeLimit: TimeInterval? = nil
+    ) throws -> URLRequest {
         guard let baseURL = server.baseURL else { throw ServerError.noServer }
         var request = URLRequest(url: baseURL.appending(path: path))
-        request.httpMethod = "POST"
-        request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpMethod = method.rawValue
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        if let timeLimit { request.timeoutInterval = timeLimit }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         return request
+    }
+
+    private func fetch(_ request: URLRequest) async throws -> Data {
+        do {
+            let (data, response) = try await session.data(for: request)
+            try Self.check(response, body: data)
+            return data
+        } catch {
+            throw Self.beforeAnswer(error)
+        }
     }
 
     /// Waits for the first line of the answer, and says no when it is an error.

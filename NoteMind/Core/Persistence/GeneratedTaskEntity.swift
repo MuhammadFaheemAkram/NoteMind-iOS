@@ -24,6 +24,15 @@ final class GeneratedTaskEntity {
     /// run share a timestamp, so without this their order would be undefined.
     var orderIndex: Int
 
+    // From the real AI only. Optional, so that SwiftData opens an older store without a
+    // migration plan.
+
+    /// The exact words of the note. Finds this task again on the next run.
+    var quote: String?
+    var dueText: String?
+    /// A day such as "2027-03-05".
+    var dueDay: String?
+
     /// Owning note. Deleting a note cascades to its tasks via `NoteEntity.generatedTasks`.
     var note: NoteEntity?
 
@@ -33,6 +42,9 @@ final class GeneratedTaskEntity {
         isDone: Bool = false,
         orderIndex: Int = 0,
         createdAt: Date,
+        quote: String? = nil,
+        dueText: String? = nil,
+        dueDay: String? = nil,
         note: NoteEntity? = nil
     ) {
         self.id = id
@@ -40,6 +52,9 @@ final class GeneratedTaskEntity {
         self.isDone = isDone
         self.orderIndex = orderIndex
         self.createdAt = createdAt
+        self.quote = quote
+        self.dueText = dueText
+        self.dueDay = dueDay
         self.note = note
     }
 }

@@ -49,7 +49,7 @@ struct NoteEditorViewModelTests {
 
         #expect(viewModel.canSave == false)
 
-        viewModel.save()
+        await viewModel.save()
         #expect(viewModel.didSave == false)
     }
 
@@ -70,7 +70,7 @@ struct NoteEditorViewModelTests {
         viewModel.title = "Sprint planning"
         viewModel.body = "Ship the editor."
 
-        viewModel.save()
+        await viewModel.save()
 
         #expect(viewModel.didSave)
         let probe = StreamProbe(repository.observeNotes())
@@ -112,7 +112,7 @@ struct NoteEditorViewModelTests {
         let viewModel = makeViewModel(mode: .existing(noteID: note.id), repository: repository)
         try await withStarted(viewModel) { viewModel in
             viewModel.title = "Final"
-            viewModel.save()
+            await viewModel.save()
         }
 
         let saved = try repository.note(id: note.id)
@@ -212,7 +212,7 @@ struct NoteEditorViewModelTests {
         viewModel.title = "Tagged note"
         viewModel.newTagName = "Ideas"
         viewModel.addAndSelectTag()
-        viewModel.save()
+        await viewModel.save()
 
         let probe = StreamProbe(repository.observeNotes())
         defer { probe.stop() }

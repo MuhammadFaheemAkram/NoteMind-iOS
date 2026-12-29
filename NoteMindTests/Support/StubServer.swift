@@ -37,6 +37,7 @@ final class StubServer: Sendable {
     }
 
     struct Request: Sendable {
+        let method: String
         let path: String
         let token: String?
         let body: Data
@@ -81,6 +82,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         guard let url = request.url, let name = url.host() else { return }
         let received = StubServer.Request(
+            method: request.httpMethod ?? "",
             path: url.path(),
             token: request.value(forHTTPHeaderField: "Authorization"),
             body: Self.body(of: request)
@@ -188,6 +190,22 @@ extension TestFactory {
             logins: try logins ?? makeLoginStore(server),
             session: server.session,
             startLimit: startLimit
+        )
+    }
+
+    /// An account repository with everything it touches.
+    @MainActor
+    static func makeAccounts(
+        _ server: StubServer,
+        logins: LoginStore,
+        device: SwiftDataNoteRepository? = nil,
+        settings: SettingsStore? = nil
+    ) throws -> ServerAccountRepository {
+        ServerAccountRepository(
+            api: try makeAPI(server, logins: logins),
+            logins: logins,
+            device: try device ?? makeRepository(),
+            settings: settings ?? SettingsStore(defaults: defaults())
         )
     }
 

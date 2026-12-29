@@ -235,7 +235,7 @@ struct AskNoteView: View {
 
 #Preview {
     let environment = AppEnvironment.preview(seeded: false)
-    let note = try? environment.createNote(
+    let note = try? environment.deviceNotes.createNote(
         title: "Sprint planning",
         body: """
         We agreed to ship the editor this week, because the editor is what users asked for.

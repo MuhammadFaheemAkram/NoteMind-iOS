@@ -5,8 +5,8 @@ summarizes, extracts action items and answers grounded questions with streamed o
 library-wide task list, tag management, settings, documentation and CI.
 
 What follows is what a version 1.1 and beyond would sensibly contain. Everything here
-respects what the project is built on: **it works offline on the device**, and **nothing is sent
-before the user chooses the real AI.**
+respects what the project is built on: **without a connection the notes can be read and the device
+can answer**, and **nothing is sent to the AI before the user chooses it.**
 
 ---
 
@@ -72,10 +72,6 @@ which is a weaker answer.
 
 ## Longer term
 
-### Notes in the account
-The real AI and the login are built (see the [changelog](../CHANGELOG.md)). Next: notes saved in
-the account, tasks with dates, and questions about all notes at once.
-
 ### Share-sheet capture
 A share extension to send text into NoteMind from anywhere. Fits the offline model cleanly.
 
@@ -90,7 +86,9 @@ system search. Both are read-only projections of data the app already has.
 - **Generative rewriting on the device.** That engine selects sentences the note already
   contains. That's what makes fabrication structurally impossible, and it isn't a limitation
   to be engineered away — it's the design.
-- **Analytics or telemetry.** The app only talks to its own server, for the login and the real AI.
+- **Analytics or telemetry.** The app only talks to its own server, for the account and the real AI.
+- **Two-way sync.** The server has the notes and every change goes there first. That is simple to
+  understand and has no conflicts.
 - **Third-party dependencies.** Zero today, and first-party frameworks have covered
   everything so far.
 - **An in-app API-key field.** Occasionally suggested as a shortcut to "real AI". It moves

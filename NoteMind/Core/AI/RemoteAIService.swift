@@ -39,6 +39,28 @@ struct RemoteAIService: AIService {
         }
     }
 
+    /// The real AI has its own request for this, with dates and quotes.
+    func findTasks(in note: Note, options: AIRunOptions) async throws -> FoundTasks {
+        guard note.body.unicodeScalars.count <= Self.maxNoteLength else { throw ServerError.textTooLong }
+        let request = TasksRequestDTO(content: note.body, writtenOn: Self.day(of: note.createdAt))
+        let data = try await api.send(.post, "api/v1/ai/tasks", body: request, timeLimit: 60)
+        guard let answer = try? ServerJSON.decode(TasksDTO.self, from: data) else { throw ServerError.badAnswer }
+        return FoundTasks(
+            tasks: answer.tasks.map {
+                FoundTask(text: $0.title, quote: $0.quote, dueText: $0.dueText, dueDay: $0.dueDate)
+            },
+            source: answer.tasks.isEmpty ? nil : .server
+        )
+    }
+
+    /// The day on this device, because "tomorrow" in a note counts from the day it was written.
+    static func day(of date: Date, in timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
     static func request(for capability: AICapability, note: Note) throws -> ToolRequestDTO {
         // The server counts Unicode code points. `count` can be smaller, and then it would
         // refuse what the app thought was fine.

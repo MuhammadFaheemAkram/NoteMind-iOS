@@ -18,7 +18,7 @@ struct LoginViewModelTests {
         account: AccountState = .loggedOut(lastUser: nil, hasEnded: false)
     ) throws -> (LoginViewModel, LoginStore) {
         let logins = try TestFactory.makeLoginStore(server, isLoggedIn: false)
-        let accounts = ServerAccountRepository(api: try TestFactory.makeAPI(server, logins: logins), logins: logins)
+        let accounts = try TestFactory.makeAccounts(server, logins: logins)
         let viewModel = LoginViewModel(
             signUp: SignUpUseCase(repository: accounts), logIn: LogInUseCase(repository: accounts), account: account
         )
@@ -49,7 +49,7 @@ struct LoginViewModelTests {
 
     @Test("A login with an old, short password is the server's business")
     func shortPassword() async throws {
-        let server = StubServer { _ in .json(TestFactory.sessionJSON(access: "a", refresh: "r")) }
+        let server = AccountServer().stub
         let (viewModel, logins) = try make(server)
         viewModel.email = " Sara.Ahmed@Example.com "
         viewModel.password = " old "

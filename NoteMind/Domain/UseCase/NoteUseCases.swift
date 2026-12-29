@@ -47,8 +47,10 @@ struct CreateNoteUseCase {
     }
 
     @discardableResult
-    func callAsFunction(title: String, body: String, tagIDs: [UUID] = []) throws -> Note {
-        try repository.createNote(title: title, body: body, tagIDs: tagIDs)
+    func callAsFunction(
+        id: UUID = UUID(), title: String, body: String, tagIDs: [UUID] = []
+    ) async throws -> Note {
+        try await repository.createNote(id: id, title: title, body: body, tagIDs: tagIDs)
     }
 }
 
@@ -60,8 +62,8 @@ struct UpdateNoteUseCase {
         self.repository = repository
     }
 
-    func callAsFunction(id: UUID, title: String, body: String, tagIDs: [UUID]) throws {
-        try repository.updateNote(id: id, title: title, body: body, tagIDs: tagIDs)
+    func callAsFunction(id: UUID, title: String, body: String, tagIDs: [UUID]) async throws {
+        try await repository.updateNote(id: id, title: title, body: body, tagIDs: tagIDs)
     }
 }
 
@@ -73,7 +75,7 @@ struct DeleteNoteUseCase {
         self.repository = repository
     }
 
-    func callAsFunction(id: UUID) throws {
-        try repository.deleteNote(id: id)
+    func callAsFunction(id: UUID) async throws {
+        try await repository.deleteNote(id: id)
     }
 }

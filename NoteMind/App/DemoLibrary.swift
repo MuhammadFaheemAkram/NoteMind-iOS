@@ -74,7 +74,7 @@ enum DemoLibrary {
         let work = try environment.addTag(name: "Work", existingTagCount: 2)
 
         clock.set(reference.addingTimeInterval(-26 * 3600))
-        try environment.createNote(
+        try environment.deviceNotes.createNote(
             title: "Reading list",
             body: """
             Structured concurrency talk from WWDC. The SwiftData deep dive session. \
@@ -84,7 +84,7 @@ enum DemoLibrary {
         )
 
         clock.set(reference.addingTimeInterval(-19 * 3600))
-        let groceries = try environment.createNote(
+        let groceries = try environment.deviceNotes.createNote(
             title: "Groceries",
             body: """
             - [ ] Oat milk
@@ -96,7 +96,7 @@ enum DemoLibrary {
         )
 
         clock.set(reference.addingTimeInterval(-4 * 3600))
-        let checklist = try environment.createNote(
+        let checklist = try environment.deviceNotes.createNote(
             title: "Release checklist",
             body: """
             TODO: write the migration note for the schema change.
@@ -108,7 +108,7 @@ enum DemoLibrary {
         )
 
         clock.set(reference.addingTimeInterval(-38 * 60))
-        let planning = try environment.createNote(
+        let planning = try environment.deviceNotes.createNote(
             title: "Sprint planning",
             body: """
             We agreed to ship the editor this week, because the editor is what users asked for most.

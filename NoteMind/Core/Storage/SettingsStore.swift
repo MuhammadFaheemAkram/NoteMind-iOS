@@ -20,6 +20,7 @@ final class SettingsStore {
         static let summaryLength = "settings.summaryLength"
         static let streamingSpeed = "settings.streamingSpeed"
         static let aiEngine = "settings.aiEngine"
+        static let askMyNotes = "settings.askMyNotes"
     }
 
     private let defaults: UserDefaults
@@ -44,6 +45,13 @@ final class SettingsStore {
         didSet { defaults.set(aiEngine.rawValue, forKey: Key.aiEngine) }
     }
 
+    /// Whether Google may get *all* notes, to answer questions about them. The choice belongs to
+    /// the account and the server checks it; this is a copy for the screens. Change it with
+    /// `AllowAskMyNotesUseCase`.
+    var askMyNotes: Bool {
+        didSet { defaults.set(askMyNotes, forKey: Key.askMyNotes) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.appearance = defaults.string(forKey: Key.appearance)
@@ -54,5 +62,12 @@ final class SettingsStore {
             .flatMap(StreamingSpeed.init(rawValue:)) ?? .natural
         self.aiEngine = defaults.string(forKey: Key.aiEngine)
             .flatMap(AIEngine.init(rawValue:)) ?? .onDevice
+        self.askMyNotes = defaults.bool(forKey: Key.askMyNotes)
+    }
+
+    /// For another user, who has not agreed to anything yet.
+    func forgetAIChoices() {
+        aiEngine = .onDevice
+        askMyNotes = false
     }
 }

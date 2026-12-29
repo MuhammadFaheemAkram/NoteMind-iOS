@@ -90,10 +90,10 @@ final class SwiftDataAIRepository: AIRepository {
     @discardableResult
     func summarize(note: Note, maxPoints: Int, engine: AIEngine) async throws -> NoteSummary {
         // Drained straight away, so pacing would be pure latency — no delay here.
-        let answer = try await drain(
-            service.run(.summarize(maxPoints: maxPoints), on: note, options: AIRunOptions(engine: engine))
-        )
-        let points = Self.lines(in: answer.text)
+        let answer = try await service
+            .run(.summarize(maxPoints: maxPoints), on: note, options: AIRunOptions(engine: engine))
+            .wholeAnswer()
+        let points = answer.text.nonEmptyLines
         let source = answer.source ?? .onDevice
 
         guard !points.isEmpty else {
@@ -127,45 +127,61 @@ final class SwiftDataAIRepository: AIRepository {
 
     @discardableResult
     func extractTasks(from note: Note, engine: AIEngine) async throws -> TaskExtraction {
-        let answer = try await drain(
-            service.run(.extractTasks, on: note, options: AIRunOptions(engine: engine))
-        )
-        let extracted = Self.lines(in: answer.text)
+        let found = try await service.findTasks(in: note, options: AIRunOptions(engine: engine))
 
         guard let entity = try noteEntity(id: note.id) else { throw AppError.notFound }
 
         // Reconcile rather than replace, so re-running Extract Tasks doesn't wipe out
         // which items the user has already ticked off.
-        let existingByText = Dictionary(
-            entity.generatedTasks.map { ($0.text.lowercased(), $0) },
-            uniquingKeysWith: { first, _ in first }
+        let old = entity.generatedTasks.sorted { $0.orderIndex < $1.orderIndex }
+        let oldWords = old.map { TaskMatching.Words(text: $0.text, quote: $0.quote) }
+        let matches = TaskMatching.match(
+            found.tasks.map { TaskMatching.Words(text: $0.text, quote: $0.quote) },
+            with: oldWords,
+            in: note.body
         )
-        let extractedKeys = Set(extracted.map { $0.lowercased() })
 
-        // The real AI finds other words for the same task on every run. Its ticked tasks stay,
-        // because losing what the user did is worse than showing a task twice.
-        for stale in entity.generatedTasks where !extractedKeys.contains(stale.text.lowercased()) {
-            if engine == .server, stale.isDone { continue }
+        for (index, stale) in old.enumerated() where !matches.contains(index) {
+            // Losing what the user did is worse than showing a task twice. And when the device
+            // had to stand in for the real AI, it finds less: that says nothing about the rest.
+            let isStandIn = found.source?.fallbackReason != nil
+            let isStillThere = TaskMatching.isInNote(oldWords[index], note: note.body)
+            if engine == .server, stale.isDone || (isStandIn && isStillThere) { continue }
             context.delete(stale)
         }
 
         // Reassign positions on every run so the list always reads in note order, even
         // after an edit reorders the source text.
         let createdAt = clock.now
-        for (index, line) in extracted.enumerated() {
-            if let existing = existingByText[line.lowercased()] {
-                existing.orderIndex = index
-            } else {
-                let task = GeneratedTaskEntity(text: line, orderIndex: index, createdAt: createdAt)
-                context.insert(task)
-                task.note = entity
+        for (index, task) in found.tasks.enumerated() {
+            guard let match = matches[index] else {
+                let new = GeneratedTaskEntity(
+                    text: task.text,
+                    orderIndex: index,
+                    createdAt: createdAt,
+                    quote: task.quote,
+                    dueText: task.dueText,
+                    dueDay: task.dueDay
+                )
+                context.insert(new)
+                new.note = entity
+                continue
+            }
+            let existing = old[match]
+            existing.orderIndex = index
+            // The device knows no dates, so it doesn't overwrite what the real AI found.
+            if task.quote != nil || existing.quote == nil {
+                existing.text = task.text
+                existing.quote = task.quote
+                existing.dueText = task.dueText
+                existing.dueDay = task.dueDay
             }
         }
 
         try save()
         broadcaster.storeDidChange()
 
-        return TaskExtraction(tasks: try tasks(noteID: note.id), source: answer.source)
+        return TaskExtraction(tasks: try tasks(noteID: note.id), source: found.source)
     }
 
     // MARK: - Editing
@@ -285,33 +301,6 @@ final class SwiftDataAIRepository: AIRepository {
         }
         try save()
         broadcaster.storeDidChange()
-    }
-
-    // MARK: - Streaming
-
-    /// Collects a whole stream into one string.
-    ///
-    /// Summarize and Extract Tasks are consumed as finished results, so their chunks are
-    /// joined here. Ask consumes the identical stream chunk by chunk instead — same
-    /// producer, different consumer.
-    ///
-    /// Cancelling ends the loop as if the answer were complete, so that is checked at the end.
-    private func drain(_ stream: AIStream) async throws -> (text: String, source: AnswerSource?) {
-        var text = ""
-        var source: AnswerSource?
-        for try await piece in stream {
-            text += piece.text
-            source = piece.source
-        }
-        try Task.checkCancellation()
-        return (text, source)
-    }
-
-    /// The engine's line-oriented capabilities separate items with newlines.
-    private static func lines(in text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline)
-            .map { String($0).trimmed }
-            .filter { !$0.isEmpty }
     }
 
     // MARK: - Fetching
