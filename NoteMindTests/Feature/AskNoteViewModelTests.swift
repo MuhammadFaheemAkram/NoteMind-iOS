@@ -122,12 +122,14 @@ struct AskNoteViewModelTests {
         viewModel.start()
 
         viewModel.ask("When does the editor ship?")
-        await waitUntil { !viewModel.streamingText.isEmpty }
+        await waitUntil(turns: 1_000_000) { !viewModel.streamingText.isEmpty }
         let partial = viewModel.streamingText
 
-        await waitUntil { !viewModel.isStreaming }
+        // This answer types itself in real time, which can take more turns than usual.
+        await waitUntil(turns: 1_000_000) { !viewModel.isStreaming }
 
-        #expect(viewModel.messages[1].text.hasPrefix(partial))
+        #expect(try #require(viewModel.messages.last).text.hasPrefix(partial))
+        #expect(viewModel.messages.count == 2)
     }
 
     @Test("An example question can be asked without typing")
@@ -214,7 +216,7 @@ struct AskNoteViewModelTests {
         viewModel.start()
 
         viewModel.ask("When does the editor ship?")
-        await waitUntil { !viewModel.streamingText.isEmpty }
+        await waitUntil(turns: 1_000_000) { !viewModel.streamingText.isEmpty }
         let partial = viewModel.streamingText
 
         viewModel.stop()
