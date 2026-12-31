@@ -1,0 +1,9 @@
+{
+  "status": 413,
+  "headers": {},
+  "body": {
+    "detail": "This recording is too long.",
+    "code": "RECORDING_TOO_LARGE",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

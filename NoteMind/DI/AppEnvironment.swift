@@ -71,6 +71,7 @@ final class AppEnvironment {
     let rateAnswer: RateAnswerUseCase
     let allowAskMyNotes: AllowAskMyNotesUseCase
     let chooseEngine: ChooseEngineUseCase
+    let writeVoiceNote: WriteVoiceNoteUseCase
 
     init(
         settingsStore: SettingsStore,
@@ -116,6 +117,8 @@ final class AppEnvironment {
         self.logOut = LogOutUseCase(repository: accountRepository)
         self.deleteAccount = DeleteAccountUseCase(repository: accountRepository)
 
+        self.writeVoiceNote = WriteVoiceNoteUseCase(repository: ServerVoiceRepository(api: api))
+
         let askRepository = ServerAskRepository(api: api, device: deviceNotes)
         let allowAskMyNotes = AllowAskMyNotesUseCase(repository: askRepository, settings: settingsStore)
         self.askMyNotes = AskMyNotesUseCase(repository: askRepository)
@@ -157,6 +160,7 @@ final class AppEnvironment {
 
     /// Wiring used by the running app.
     static func live() -> AppEnvironment {
+        MicrophoneRecorder.removeLeftover()
         do {
             return AppEnvironment(
                 settingsStore: SettingsStore(),

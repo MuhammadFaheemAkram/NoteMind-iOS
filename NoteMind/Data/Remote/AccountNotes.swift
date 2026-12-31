@@ -19,6 +19,8 @@ struct AccountNote: Sendable, Equatable {
     let body: String
     let createdAt: Date
     let updatedAt: Date
+    /// The original words of a spoken note.
+    var transcript: String?
 
     /// The server counts Unicode code points. `count` can be smaller.
     var isTooLong: Bool {
@@ -42,7 +44,12 @@ struct AccountNotes: Sendable {
                   let updatedAt = ServerTime.date(from: note.updatedAt)
             else { throw Self.unreadable }
             return AccountNote(
-                id: note.localId, title: note.title, body: note.content, createdAt: createdAt, updatedAt: updatedAt
+                id: note.localId,
+                title: note.title,
+                body: note.content,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                transcript: note.transcript
             )
         }
     }
@@ -54,7 +61,8 @@ struct AccountNotes: Sendable {
             title: note.title,
             content: note.body,
             createdAt: ServerTime.string(from: note.createdAt),
-            updatedAt: ServerTime.string(from: note.updatedAt)
+            updatedAt: ServerTime.string(from: note.updatedAt),
+            transcript: note.transcript
         )
         try await api.send(.put, "\(Self.path)/\(note.id)", body: body, as: login)
     }

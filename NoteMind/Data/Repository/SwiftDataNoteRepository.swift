@@ -100,13 +100,23 @@ final class SwiftDataNoteRepository: NoteRepository {
     }
 
     @discardableResult
-    func createNote(id: UUID = UUID(), title: String, body: String, tagIDs: [UUID]) throws -> Note {
-        try createNote(id: id, title: title, body: body, tagIDs: tagIDs, at: clock.now, serverID: nil)
+    func createNote(
+        id: UUID = UUID(), title: String, body: String, tagIDs: [UUID], transcript: String? = nil
+    ) throws -> Note {
+        try createNote(
+            id: id, title: title, body: body, tagIDs: tagIDs, transcript: transcript, at: clock.now, serverID: nil
+        )
     }
 
     @discardableResult
     func createNote(
-        id: UUID, title: String, body: String, tagIDs: [UUID], at date: Date, serverID: String?
+        id: UUID,
+        title: String,
+        body: String,
+        tagIDs: [UUID],
+        transcript: String?,
+        at date: Date,
+        serverID: String?
     ) throws -> Note {
         let entity = NoteEntity(
             id: id,
@@ -115,6 +125,7 @@ final class SwiftDataNoteRepository: NoteRepository {
             createdAt: date,
             updatedAt: date,
             serverID: serverID,
+            transcript: transcript,
             tags: try tagEntities(ids: tagIDs)
         )
         context.insert(entity)
@@ -185,6 +196,7 @@ final class SwiftDataNoteRepository: NoteRepository {
                 entity.createdAt = note.createdAt
                 entity.updatedAt = note.updatedAt
                 entity.serverID = note.id
+                entity.transcript = note.transcript
             } else {
                 context.insert(NoteEntity(
                     id: UUID(uuidString: note.id) ?? UUID(),
@@ -192,7 +204,8 @@ final class SwiftDataNoteRepository: NoteRepository {
                     noteBody: note.body,
                     createdAt: note.createdAt,
                     updatedAt: note.updatedAt,
-                    serverID: note.id
+                    serverID: note.id,
+                    transcript: note.transcript
                 ))
             }
         }
@@ -224,7 +237,8 @@ final class SwiftDataNoteRepository: NoteRepository {
             title: entity.title,
             body: entity.noteBody,
             createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt
+            updatedAt: entity.updatedAt,
+            transcript: entity.transcript
         )
     }
 

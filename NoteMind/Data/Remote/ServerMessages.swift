@@ -107,6 +107,7 @@ struct NotesDTO: Decodable, Sendable {
         let content: String
         let createdAt: String
         let updatedAt: String
+        let transcript: String?
     }
 
     let notes: [NoteDTO]
@@ -117,6 +118,14 @@ struct NoteToSaveDTO: Encodable, Sendable {
     let content: String
     let createdAt: String
     let updatedAt: String
+    /// `nil` is left out. Then the server keeps the words that it has.
+    let transcript: String?
+}
+
+struct VoiceNoteDTO: Decodable, Sendable {
+    let title: String
+    let content: String
+    let transcript: String
 }
 
 struct PasswordDTO: Encodable, Sendable {

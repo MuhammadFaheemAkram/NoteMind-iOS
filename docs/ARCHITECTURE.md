@@ -218,6 +218,23 @@ Two details that are easy to break:
 
 Tasks, tags, summaries and conversations are only on the device.
 
+## Voice notes
+
+`VoiceNoteViewModel` goes from recording to writing to checking, one `Step` at a time.
+`VoiceRecorder` hides AVFoundation, so the steps are tested without a microphone, and
+`VoiceRepository` sends the file with `NoteMindAPI.sendFile`. That waits longer than other calls,
+because the server works on it for up to 60 seconds.
+
+- **Only the server can do this.** With the engine on the device, the screen points to Settings.
+- **Making a recorder touches nothing.** SwiftUI may build a view model again for a screen that is
+  open, and that one must not delete the file of a running recording.
+- **Leaving the app or a phone call ends the recording, and sends nothing.** The user decides after
+  coming back.
+- **iOS asks for the microphone once.** After a no, only the Settings app can change it.
+
+The original words are saved with the note (`NoteEntity.transcript`). An edit keeps them, and no AI
+and no search reads them.
+
 ## Error handling
 
 `AppError` is the single user-facing error type; every layer maps into it. Screens model

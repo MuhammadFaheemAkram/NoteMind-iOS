@@ -112,6 +112,7 @@ struct StoreMigrationTests {
         let ai = SwiftDataAIRepository(container: container, service: FakeAIService(), broadcaster: broadcaster)
 
         #expect(try notes.note(id: id)?.title == "Old note")
+        #expect(try notes.note(id: id)?.transcript == nil)
         // Not in an account yet, so the first login takes it along.
         #expect(try notes.accountNotes(onlyUnsaved: true).map(\.id) == [id.uuidString.lowercased()])
         let history = try ai.chatHistory(noteID: id)

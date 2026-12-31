@@ -23,6 +23,7 @@ struct ServerError: LocalizedError, Equatable, Sendable {
 
     static let unauthorized = "UNAUTHORIZED"
     static let notFound = "NOT_FOUND"
+    static let noSpeech = "NO_SPEECH"
 }
 
 extension ServerError {
@@ -90,6 +91,13 @@ extension ServerError {
             ServerError(message: "The password is wrong.", code: code)
         case (_, "TOO_MANY_NOTES"):
             ServerError(message: "Your account is full. Delete a note first.", code: code)
+        case (_, noSpeech):
+            ServerError(message: NoSpeechError().localizedDescription, code: code)
+        case (413, _):
+            // Without a code when the web server in front of ours says no.
+            ServerError(message: "This recording is too long for the server.", code: code)
+        case (_, "UNSUPPORTED_RECORDING"):
+            ServerError(message: "The server can't read this recording.", code: code)
         case (_, "UNAVAILABLE"):
             ServerError(message: "The server is not available now.", fallbackReason: .noAI, code: code)
         case (503, _), (_, "DAILY_LIMIT_REACHED"):

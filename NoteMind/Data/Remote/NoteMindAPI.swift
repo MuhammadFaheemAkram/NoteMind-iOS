@@ -96,6 +96,14 @@ actor NoteMindAPI {
         return try await withToken(attempt)
     }
 
+    /// The file is the whole body. The server works on it for up to 60 seconds in silence, and
+    /// then says what is wrong. So the app waits a little longer than that.
+    func sendFile(_ path: String, _ file: Data, type: String) async throws -> Data {
+        try await withToken { token in
+            try await fetch(makeRequest(.post, path, body: file, type: type, token: token, timeLimit: 75))
+        }
+    }
+
     /// For a sign up, a login, a refresh and a log out: requests that need no login.
     func sendWithoutLogin(_ path: String, body: some Encodable & Sendable) async throws -> Data {
         try await fetch(makeRequest(.post, path, body: ServerJSON.encode(body), token: nil))
@@ -168,6 +176,7 @@ actor NoteMindAPI {
         _ method: Method,
         _ path: String,
         body: Data?,
+        type: String = "application/json",
         token: String?,
         timeLimit: TimeInterval? = nil
     ) throws -> URLRequest {
@@ -176,7 +185,7 @@ actor NoteMindAPI {
         request.httpMethod = method.rawValue
         if let body {
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(type, forHTTPHeaderField: "Content-Type")
         }
         if let timeLimit { request.timeoutInterval = timeLimit }
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }

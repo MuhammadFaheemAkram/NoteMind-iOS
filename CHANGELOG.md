@@ -23,6 +23,8 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   follow-up questions, Stop, and a thumb up or down. Off until it is switched on in Settings.
 - **Tasks with dates.** The real AI finds the day, or shows the words of the note when there is no
   exact day.
+- **Voice notes.** Record up to three minutes, the real AI writes the note, and it is shown with the
+  original words before it is saved. The app now asks for the microphone, at the first recording.
 - Delete the account in Settings. Another login on the same device asks before it removes the notes.
 
 ### Changed
@@ -36,6 +38,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 - The text of a very long note was not shown at all, because one text view got too tall for iOS.
+- A test of the chat could stop the whole test run, because it didn't wait long enough.
 - Seven tests need Apple's word analysis, which the simulators of iOS 27 don't have. They are
   skipped there.
 

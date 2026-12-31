@@ -34,25 +34,33 @@ final class ServerFirstNoteRepository: NoteRepository {
     func note(id: UUID) throws -> Note? { try device.note(id: id) }
 
     @discardableResult
-    func createNote(id: UUID, title: String, body: String, tagIDs: [UUID]) async throws -> Note {
+    func createNote(
+        id: UUID, title: String, body: String, tagIDs: [UUID], transcript: String? = nil
+    ) async throws -> Note {
         let now = clock.now
         let note = AccountNote(
             id: SwiftDataNoteRepository.newServerID(for: id),
             title: title.trimmed,
             body: body,
             createdAt: now,
-            updatedAt: now
+            updatedAt: now,
+            transcript: transcript
         )
         try await onServer(failed: "Not saved.") { try await $0.save(note) }
         return try device.createNote(
-            id: id, title: title, body: body, tagIDs: tagIDs, at: now, serverID: note.id
+            id: id, title: title, body: body, tagIDs: tagIDs, transcript: transcript, at: now, serverID: note.id
         )
     }
 
     func updateNote(id: UUID, title: String, body: String, tagIDs: [UUID]) async throws {
         guard let old = try device.accountNote(id: id) else { throw AppError.notFound }
         let note = AccountNote(
-            id: old.id, title: title.trimmed, body: body, createdAt: old.createdAt, updatedAt: clock.now
+            id: old.id,
+            title: title.trimmed,
+            body: body,
+            createdAt: old.createdAt,
+            updatedAt: clock.now,
+            transcript: old.transcript
         )
         try await onServer(failed: "Not saved.") { try await $0.save(note) }
         try device.updateNote(

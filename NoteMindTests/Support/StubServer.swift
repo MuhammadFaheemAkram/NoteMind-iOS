@@ -40,6 +40,7 @@ final class StubServer: Sendable {
         let method: String
         let path: String
         let token: String?
+        let contentType: String?
         let body: Data
     }
 
@@ -85,6 +86,7 @@ final class StubProtocol: URLProtocol, @unchecked Sendable {
             method: request.httpMethod ?? "",
             path: url.path(),
             token: request.value(forHTTPHeaderField: "Authorization"),
+            contentType: request.value(forHTTPHeaderField: "Content-Type"),
             body: Self.body(of: request)
         )
         let respond = Self.hosts.withLock { hosts in

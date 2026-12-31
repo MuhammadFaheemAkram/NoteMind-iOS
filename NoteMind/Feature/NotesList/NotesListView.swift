@@ -10,6 +10,7 @@ import SwiftUI
 /// The Notes tab root: search, tag filter, the note list, and swipe-to-delete.
 struct NotesListView: View {
     @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var environment
     @State private var viewModel: NotesListViewModel
 
     init(viewModel: NotesListViewModel) {
@@ -42,6 +43,18 @@ struct NotesListView: View {
         .background(Theme.Palette.background)
         .navigationTitle(AppTab.notes.title)
         .toolbar {
+            // Only the server can write down what somebody says.
+            if environment.loginStore.state != .noServer {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        // Two quick taps must not open it twice: there is only one microphone.
+                        if router.path.isEmpty { router.push(.voiceNote) }
+                    } label: {
+                        Image(systemName: "mic")
+                    }
+                    .accessibilityLabel("Record a voice note")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     router.push(.noteEditor(noteID: nil))

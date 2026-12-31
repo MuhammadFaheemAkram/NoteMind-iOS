@@ -21,7 +21,8 @@ enum NoteMapper {
             // SwiftData does not guarantee relationship ordering.
             tags: entity.tags.map(TagMapper.toDomain).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
             createdAt: entity.createdAt,
-            updatedAt: entity.updatedAt
+            updatedAt: entity.updatedAt,
+            transcript: entity.transcript
         )
     }
 }

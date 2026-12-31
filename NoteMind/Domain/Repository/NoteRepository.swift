@@ -30,10 +30,14 @@ protocol NoteRepository {
     // With an account, these three go to the server first, and throw when it can't be reached.
     // Then nothing has changed on the device either.
 
-    /// - Parameter id: chosen by the caller, and the same again after a failure. The server may
-    ///   have the note although its answer got lost, and with a new id there would be two.
+    /// - Parameters:
+    ///   - id: chosen by the caller, and the same again after a failure. The server may have the
+    ///     note although its answer got lost, and with a new id there would be two.
+    ///   - transcript: the original words of a spoken note. An edit keeps them.
     @discardableResult
-    func createNote(id: UUID, title: String, body: String, tagIDs: [UUID]) async throws -> Note
+    func createNote(
+        id: UUID, title: String, body: String, tagIDs: [UUID], transcript: String?
+    ) async throws -> Note
 
     func updateNote(id: UUID, title: String, body: String, tagIDs: [UUID]) async throws
 

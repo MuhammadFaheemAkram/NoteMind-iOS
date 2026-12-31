@@ -48,9 +48,11 @@ struct CreateNoteUseCase {
 
     @discardableResult
     func callAsFunction(
-        id: UUID = UUID(), title: String, body: String, tagIDs: [UUID] = []
+        id: UUID = UUID(), title: String, body: String, tagIDs: [UUID] = [], transcript: String? = nil
     ) async throws -> Note {
-        try await repository.createNote(id: id, title: title, body: body, tagIDs: tagIDs)
+        try await repository.createNote(
+            id: id, title: title, body: body, tagIDs: tagIDs, transcript: transcript
+        )
     }
 }
 

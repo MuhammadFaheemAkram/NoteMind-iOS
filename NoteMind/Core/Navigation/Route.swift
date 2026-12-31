@@ -14,6 +14,7 @@ enum Route: Hashable, Sendable {
     /// `nil` means "compose a new note".
     case noteEditor(noteID: UUID?)
     case tagManager
+    case voiceNote
 }
 
 /// Sheets are modelled separately from `Route` because they are presented, not pushed.

@@ -23,6 +23,14 @@ extension String {
         return String(String.UnicodeScalarView(unicodeScalars.prefix(limit)))
     }
 
+    /// Whether the first letter is an Arabic one, as in Urdu.
+    var startsRightToLeft: Bool {
+        guard let first = unicodeScalars.first(where: { $0.properties.isAlphabetic }) else { return false }
+        return (0x0590...0x08FF).contains(first.value)
+            || (0xFB1D...0xFDFF).contains(first.value)
+            || (0xFE70...0xFEFF).contains(first.value)
+    }
+
     /// The engines separate their items with newlines.
     var nonEmptyLines: [String] {
         split(whereSeparator: \.isNewline).map { String($0).trimmed }.filter { !$0.isEmpty }

@@ -31,6 +31,9 @@ final class NoteEntity {
     /// older store without a migration plan.
     var serverID: String?
 
+    /// The original words of a spoken note. Optional for the same reason.
+    var transcript: String?
+
     /// Many-to-many with `TagEntity`. The inverse is declared here only — SwiftData
     /// derives the other side. Deleting a note nullifies the link and leaves the tag
     /// in the library, which is the behaviour you want for shared labels.
@@ -55,6 +58,7 @@ final class NoteEntity {
         createdAt: Date,
         updatedAt: Date,
         serverID: String? = nil,
+        transcript: String? = nil,
         tags: [TagEntity] = [],
         summary: NoteSummaryEntity? = nil,
         generatedTasks: [GeneratedTaskEntity] = [],
@@ -66,6 +70,7 @@ final class NoteEntity {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.serverID = serverID
+        self.transcript = transcript
         self.tags = tags
         self.summary = summary
         self.generatedTasks = generatedTasks

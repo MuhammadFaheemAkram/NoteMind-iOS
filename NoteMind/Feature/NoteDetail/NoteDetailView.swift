@@ -152,6 +152,10 @@ struct NoteDetailView: View {
                     }
                 }
 
+                if let transcript = note.transcript {
+                    SpokenWords(transcript: transcript)
+                }
+
                 Divider()
 
                 AIActionBar(

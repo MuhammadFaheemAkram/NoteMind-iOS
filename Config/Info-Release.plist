@@ -4,5 +4,7 @@
 <dict>
 	<key>NoteMindServerURL</key>
 	<string>$(NOTEMIND_SERVER_URL)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>To write down what you say in a voice note. NoteMind only listens while you record.</string>
 </dict>
 </plist>

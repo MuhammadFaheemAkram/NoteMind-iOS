@@ -88,7 +88,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Who answers")
                 } footer: {
-                    Text("On this device: simple answers, and nothing is sent. Real AI: when you use the assistant, the text of that note and your question go to your NoteMind server, and from there to Google Gemini. On its free plan, Google may use them to improve its products, so don't use private notes. When the server can't be reached, this device answers.")
+                    Text("On this device: simple answers, and nothing is sent. Real AI: when you use the assistant, the text of that note and your question go to your NoteMind server, and from there to Google Gemini. So does the recording of a voice note. On its free plan, Google may use them to improve its products, so don't use private notes. When the server can't be reached, this device answers.")
                 }
 
                 Section {

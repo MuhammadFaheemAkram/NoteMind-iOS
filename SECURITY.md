@@ -33,6 +33,8 @@ NoteMind has two kinds of builds:
 | All notes: title, text and dates | At the login, and after that each new, changed or deleted note | The NoteMind server, which saves them in the account |
 | The text of one note, and the question | Only when *Real AI* is chosen in Settings and the user taps Summarize, Extract Tasks or Ask | The NoteMind server, and from there Google Gemini |
 | All notes, and the questions in the Ask tab | Only when *Ask all my notes* is on in Settings: once when it is switched on, then after every change | The NoteMind server, and from there Google Gemini |
+| The recording of a voice note | Only when *Real AI* is chosen and the user records one and asks for the note | The NoteMind server, which doesn't keep it, and from there Google Gemini |
+| The original words of a voice note | When the user saves the note | The NoteMind server, next to the note in the account |
 | A thumb up or down | When the user taps it | The NoteMind server |
 
 - **An account means that the notes are on the server.** The login screen says so. The notes are
@@ -43,6 +45,9 @@ NoteMind has two kinds of builds:
   for the search and the old questions.
 - The server runs on the free plan of Gemini for now, and Google may use what is sent to improve
   its products. The app says so and asks for made-up notes only.
+- **The microphone** is only used while the user records, and stops when the app is left. The
+  recording is one file in the temporary folder of the app. It is deleted when the note is written,
+  when the screen is left, and at the next launch if the app was closed in between.
 - Tasks, tags, summaries and the conversations about one note are saved only on the device. There
   are no analytics and no third-party SDKs.
 - **Another login on the same device** asks first, and then removes everything of the user before.

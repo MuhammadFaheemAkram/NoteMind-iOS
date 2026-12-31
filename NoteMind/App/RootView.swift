@@ -52,7 +52,7 @@ private struct TabShell: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            NotesTab()
+            NotesTab(onOpenSettings: { selectedTab = .settings })
                 .tabItem { Label(AppTab.notes.title, systemImage: AppTab.notes.symbolName) }
                 .tag(AppTab.notes)
 
@@ -81,12 +81,13 @@ private struct TabShell: View {
 private struct NotesTab: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var router = Router()
+    let onOpenSettings: () -> Void
 
     var body: some View {
         NavigationStack(path: $router.path) {
             NotesListView(viewModel: NotesListViewModel(environment: environment))
                 .navigationDestination(for: Route.self) { route in
-                    RouteDestination(route: route)
+                    RouteDestination(route: route, onOpenSettings: onOpenSettings)
                 }
         }
         .environment(router)
@@ -150,6 +151,7 @@ private struct SettingsTab: View {
 private struct RouteDestination: View {
     @Environment(AppEnvironment.self) private var environment
     let route: Route
+    var onOpenSettings: () -> Void = {}
 
     var body: some View {
         switch route {
@@ -159,6 +161,11 @@ private struct RouteDestination: View {
             NoteEditorView(viewModel: NoteEditorViewModel(environment: environment, noteID: noteID))
         case .tagManager:
             TagManagerView(viewModel: TagManagerViewModel(environment: environment))
+        case .voiceNote:
+            VoiceNoteView(
+                viewModel: VoiceNoteViewModel(environment: environment),
+                onOpenSettings: onOpenSettings
+            )
         }
     }
 }

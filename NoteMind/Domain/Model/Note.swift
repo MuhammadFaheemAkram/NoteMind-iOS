@@ -17,6 +17,8 @@ struct Note: Identifiable, Sendable, Equatable {
     var tags: [Tag]
     let createdAt: Date
     var updatedAt: Date
+    /// What was said, word for word, when the note was spoken. Only to look at: no AI reads it.
+    let transcript: String?
 
     init(
         id: UUID = UUID(),
@@ -24,7 +26,8 @@ struct Note: Identifiable, Sendable, Equatable {
         body: String,
         tags: [Tag] = [],
         createdAt: Date,
-        updatedAt: Date
+        updatedAt: Date,
+        transcript: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -32,6 +35,7 @@ struct Note: Identifiable, Sendable, Equatable {
         self.tags = tags
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.transcript = transcript
     }
 
     /// What the list shows when a note has no title yet.

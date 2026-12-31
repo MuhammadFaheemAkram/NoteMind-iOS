@@ -1,0 +1,9 @@
+{
+  "status": 415,
+  "headers": {},
+  "body": {
+    "detail": "This kind of recording is not supported.",
+    "code": "UNSUPPORTED_RECORDING",
+    "requestId": "5f2c9a7be1d04c3f"
+  }
+}

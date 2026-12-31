@@ -1,6 +1,6 @@
 # Testing
 
-293 tests, Swift Testing, running in a few seconds. This document covers what's tested,
+311 tests, Swift Testing, running in a few seconds. This document covers what's tested,
 how, and — more usefully — the traps that shaped the approach.
 
 ```bash
@@ -155,6 +155,9 @@ second `ModelContainer` to the process.
 there, because Apple's language files are missing. Real devices and older simulators have them.
 Seven tests of the engine on the device need them and are skipped without them
 (`LanguageAssets`). Their expected values didn't change.
+Two more, "Inflected verbs at the start don't count as imperatives" and "Matching folds
+inflections", sometimes fail in a full run there and pass alone. It was so before the voice notes
+too. The cause is probably the same, but not proven.
 
 **`URLSession` holds back the first bytes** of an answer without a content type. `StubServer`
 always sends one, or a stream that stays open would never deliver.
@@ -176,3 +179,5 @@ directly. Run the screens in the simulator; the PR template asks for it.
 - **No performance tests.** Nothing in the app is performance-sensitive at note-library
   scale; the in-memory search and grouping are documented as scale-limited in the phase
   summaries.
+- **The microphone.** `VoiceNoteViewModel` is tested with a recorder that records nothing.
+  `MicrophoneRecorder` itself is only tried by hand, because a test would bring up iOS's question.

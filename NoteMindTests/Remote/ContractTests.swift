@@ -260,6 +260,22 @@ struct ContractTests {
         }
     }
 
+    @Test("A spoken note is saved with the recorded request, and read again")
+    func spokenNote() async throws {
+        let sent = try Contract.object(Contract.data("requests/save_spoken_note.json"))
+        let answer = try Contract.data("answers/spoken_note.json")
+        let server = StubServer { $0.method == "GET" ? .json(answer) : StubServer.Answer(status: 204) }
+        let notes = AccountNotes(api: try TestFactory.makeAPI(server))
+
+        let note = try #require(try await notes.all().first)
+        #expect(note.transcript == sent["transcript"] as? String)
+        try await notes.save(note)
+
+        let body = try Contract.object(#require(server.requests.last).body)
+        #expect(Set(body.allKeys as? [String] ?? []) == Set(sent.allKeys as? [String] ?? []))
+        for key in ["title", "content", "transcript"] { #expect(body[key] as? String == sent[key] as? String) }
+    }
+
     @Test("The small requests around a question", arguments: ["ask_my_notes", "rating", "delete_account"])
     func smallRequests(file: String) async throws {
         let server = StubServer { _ in StubServer.Answer(status: 204) }

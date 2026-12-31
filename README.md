@@ -19,7 +19,7 @@ ships no API keys.
 ## Status
 
 ✅ **Version 1.0 — complete.** Since then: accounts that keep the notes, the real AI, tasks with
-dates and questions about all notes (see the [changelog](CHANGELOG.md)). 293 tests, zero
+dates and questions about all notes (see the [changelog](CHANGELOG.md)). 311 tests, zero
 dependencies.
 
 Built in six documented phases, each with its own write-up in `docs/`:
@@ -59,6 +59,8 @@ reproducibly from a seeded demo library.
 - **Summarize** — the key points of any note
 - **Extract tasks** — action items pulled out of a note, checkable and re-runnable; with the real
   AI also the day they are due
+- **Voice notes** — talk for up to three minutes, in Urdu, English or both. The real AI writes the
+  note, and you check it next to your own words before it is saved
 - **Ask my notes** — a tab for questions about all notes, with the notes the answer came from, and
   a thumb up or down (only with a login, and only after you switch it on)
 - **Ask one note** — a chat-style sheet whose answer streams in, from the text of the note
@@ -255,7 +257,7 @@ with a Core Data one would not change a single view or view model.
 
 ## Testing
 
-Swift Testing throughout — **293 tests in a few seconds**, without a network.
+Swift Testing throughout — **311 tests in a few seconds**, without a network.
 
 ```bash
 xcodebuild test -scheme NoteMind -destination 'platform=iOS Simulator,name=iPhone 17'

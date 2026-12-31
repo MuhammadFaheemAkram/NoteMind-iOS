@@ -19,6 +19,13 @@ struct StringTextTests {
         #expect(!" note ".isBlank)
     }
 
+    @Test("The first letter decides where a text starts", arguments: [
+        ("نادیہ ke saath", true), ("1. پاس ورڈ", true), ("Nadia کے ساتھ", false), ("नादिया", false), ("12:30", false)
+    ])
+    func rightToLeft(text: String, isExpected: Bool) {
+        #expect(text.startsRightToLeft == isExpected)
+    }
+
     @Test("Snippets flatten newlines into a single line")
     func snippetFlattensNewlines() {
         let body = "Standup notes\n\n  Ship the editor  \nAsk about the API"

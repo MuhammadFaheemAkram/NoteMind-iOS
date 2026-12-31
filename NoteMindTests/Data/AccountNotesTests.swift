@@ -78,6 +78,25 @@ struct AccountNotesTests {
         #expect(try phone.device.note(id: id) == nil)
     }
 
+    @Test("The original words of a spoken note survive an edit and a new phone")
+    func transcript() async throws {
+        let server = AccountServer()
+        let first = try phone(server)
+        let id = UUID()
+        let serverID = id.uuidString.lowercased()
+        try await first.notes.createNote(
+            id: id, title: "Meeting", body: "With Nadia.", tagIDs: [], transcript: "نادیہ کے ساتھ meeting"
+        )
+        try await first.notes.updateNote(id: id, title: "Meeting", body: "With Hina.", tagIDs: [])
+        #expect(try first.device.note(id: id)?.transcript == "نادیہ کے ساتھ meeting")
+        #expect(try server.note(serverID)?["transcript"] as? String == "نادیہ کے ساتھ meeting")
+
+        let second = try phone(server, isLoggedIn: false)
+        try await logIn(second)
+        #expect(try second.device.note(id: id)?.transcript == "نادیہ کے ساتھ meeting")
+        #expect(try second.device.note(id: id)?.body == "With Hina.")
+    }
+
     @Test("Without a connection a change is refused, and the device stays as it was")
     func offline() async throws {
         let phone = try phone(AccountServer())
